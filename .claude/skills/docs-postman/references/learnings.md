@@ -10,31 +10,9 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
-- **2026-10-01** (local `docs/postman-sync-full`) — Round 1 commit of the full
-  openapi reconcile embedded four live staging `ServiceToken SS.ST.*` values in
-  `response[*].header` / `response[*].originalRequest.header`, and emitted `""`
-  for array/object body fields on 6 requests plus empty `"raw": ""` on 6 POST/PATCH
-  requests that have `requestBody.example` in `openapi.yaml`. Response `status`
-  strings were truncated openapi description text. The old `postman_sync.py check`
-  only looked at top-level `request.header` and only matched exact env values, so
-  the leaks slipped through. → Rules now in SKILL.md "What the collection must
-  have" (sanitise saved-response headers; body generator must emit `[]`/`{}` and
-  hydrate `raw` from openapi `requestBody.example`; `response[*].status` is the
-  HTTP reason phrase, not description text) and in step 6 of "Procedure" (run the
-  expanded `postman_sync.py check` before commit; squash the branch to one commit
-  before ship). Script change in `.docs-agent/scripts/postman_sync.py` sweeps every
-  header value anywhere in the tree (including saved responses) and flags
-  `SS.ST.|SS.WS.|SS.API.` prefixes plus `Bearer <literal>` / `ServiceToken
-  <literal>` values.
-- **2026-09-29** (PR #252) — `postman/collection.json` from PR #251 passed newman but the
-  auto-publish job's `PUT /collections/{uid}` returned HTTP 400 `malformedRequestError`
-  for two reasons: (a) request/response/folder/item `id` fields were human-readable
-  placeholders instead of real UUIDs, and (b) top-level `variable[].type` used
-  environment-scope values `"default"`/`"secret"` instead of the collection-scope enum.
-  → Rule now in effect (see SKILL.md "Postman schema gotchas"): always generate
-  `uuid.uuid4()` for every id (regex
-  `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$`); restrict top-level
-  `variable[].type` to `string | boolean | any | number`; treat newman success as
-  necessary but not sufficient — also push via `postman_sync.py push` before merging.
+_None._
 
 ## Absorbed
+
+- **2026-10-01** (local `docs/postman-sync-full`) — Live staging `ServiceToken SS.ST.*` values leaked into saved-response headers, empty bodies were emitted for array/object fields, and `status` held description text; `postman_sync.py check` missed it. → SKILL.md "What the collection must have" (sanitise saved responses, `[]`/`{}` bodies hydrated from `requestBody.example`, reason-phrase `status`) and Procedure step 6 (expanded check, squash before ship).
+- **2026-09-29** (PR #252) — Postman API rejected the collection: placeholder ids instead of UUIDs, and environment-scope `variable[].type` values. → SKILL.md "Postman schema gotchas" (`uuid.uuid4()` ids, `string|boolean|any|number` types, push via `postman_sync.py push` before merge).
