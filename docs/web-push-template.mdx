@@ -23,6 +23,40 @@ The Web Push editor is a form with title, body, image, action URL, and buttons -
 
 **Action Buttons** - *optional.* Up to 2 buttons with action-oriented labels (2-3 words: "View Order", "Shop Now"). Supports Handlebars. Only visible on Chromium browsers (Chrome, Edge, Brave) - on Firefox and Safari, only the title, body, and click action are shown.
 
+### Time to live (TTL)
+
+*Optional.* TTL sets how long a web push notification stays deliverable. Use it for time-sensitive alerts, like a flash sale that ends in 2 hours. That way, a user whose laptop was closed doesn't get the alert after the sale is over.
+
+{/* SCREENSHOT: Web Push editor with the TTL toggle on and Fixed selected (Days, Hours, Minutes, Seconds dropdowns). Capture with flow templates/webpush-set-ttl. */}
+
+Turn on the **TTL** toggle, then pick how to set it:
+
+- **Fixed**: choose a duration in the **Days**, **Hours**, **Minutes** and **Seconds** dropdowns. It must be between 1 second and 28 days. For example, an order-shipped push could use 1 day.
+- **Dynamic**: enter a Handlebars variable from your trigger data, for example `{{ends_in}}` when your `flash_sale_started` event sends `"ends_in": "2h"`. SuprSend resolves the variable at send time. It doesn't check the value as a duration when you save the template.
+  {/* TODO(verify): which formats a dynamic TTL value can render to (duration string like 2h, integer seconds?) and what happens if it renders empty, invalid or above 28d — owner said "confirm from code"; runtime code not available to the executor. */}
+
+If you leave TTL off, SuprSend sends the notification with a TTL of 1 hour.
+
+#### TTL in the template JSON
+
+If you manage templates through the [Management API](/reference/upsert-variant-v2) or the CLI, TTL is the `ttl` object in the Web Push content. It is optional, and `null` when TTL is off.
+
+| Field | Type | Description |
+|---|---|---|
+| `ttl.type` | string | `fixed` or `dynamic`. Defaults to `fixed`. |
+| `ttl.value` | string | Up to 500 characters. For `fixed`, a duration in `XXdXXhXXmXXs` format between 1 second and 28 days, like `1d`, `2h` or `1d2h`. Each unit must be in range, so `60m` and `25h` aren't valid; write `1h` and `1d1h` instead. `0` isn't allowed. For `dynamic`, a Handlebars variable such as `{{ends_in}}`. |
+
+```json Web Push content with a fixed TTL norun
+{
+  "header": "Your order has shipped",
+  "body": "Track your package to see when it arrives.",
+  "ttl": {
+    "type": "fixed",
+    "value": "1d"
+  }
+}
+```
+
 ## Adding dynamic content
 
 You can add variables in the template to personalise it for each recipient. Variables are replaced with actual data at send time.
