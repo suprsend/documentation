@@ -363,7 +363,7 @@ Use this method to get preferences data and create the preferences UI by followi
 
 | Argument (optional) | Description |
 | --------- | ----------- |
-| `tenantId` | Tenant identifier for loading per-tenant preferences. Defaults to the active tenant set in `identify` or [changeTenant](/docs/ios-integration#change-active-tenant) |
+| `tenantId` | Tenant identifier for loading per-tenant preferences. Defaults to the active tenant set in `identify` or [`changeTenant`](/docs/ios-integration#change-active-tenant) |
 | `tags` | Filter categories by tags. Used to filter preference categories based on user's roles, department or teams. (see [Tags](/docs/notification-category#tags)) |
 | `locale` | Locale code (for example, `es`, `fr`, `de`, `es-AR`) to fetch preference translations in user's locale. When provided, category names and descriptions will be returned in the specified locale. If a translation is missing for the requested locale, the system automatically falls back in this order: `locale-region` (for example, `es-AR`) → `locale` (for example, `es`) → `en` (English - always available). |
 
@@ -377,9 +377,11 @@ If you are passing `tenantId` in preferences (or have set it via `identify` / `c
 
 Calling this method will opt-in/opt-out users from that category-level channel. When the category's channel checkbox is editable and the user clicks on the checkbox you can call this method.
 
+The SDK applies the change to the local preference data at once and runs the API call in the background (see [Event listeners](#event-listeners)).
+
 <CodeGroup>
 ```swift syntax
-await SuprSend.shared.user.preferences.updateChannelPreferenceInCategory(
+SuprSend.shared.user.preferences.updateChannelPreferenceInCategory(
   channel: "channel",
   preference: PreferenceOptions,
   category: "category"
@@ -393,7 +395,21 @@ enum PreferenceOptions: String, Codable {
 
 </CodeGroup>
 
-**Returns:** `async -> PreferenceAPIResponse`
+For example, to turn off email for a "Homework updates" category:
+
+```swift norun
+let response = SuprSend.shared.user.preferences.updateChannelPreferenceInCategory(
+  channel: "email",
+  preference: .optOut,
+  category: "homework-updates"
+)
+```
+
+**Returns:** `PreferenceAPIResponse`
+
+<Note>
+Up to SDK 2.1.0 this method was `async`. From 2.1.1 it's synchronous, so remove `await` from your call. Keeping it only produces a compiler warning.
+</Note>
 
 <Frame>
   <img
@@ -457,6 +473,113 @@ enum ChannelLevelPreferenceOptions: String, Codable {
     }}
   />
 </Frame>
+
+### Update digest schedule in category
+
+Use this method to change how often the user gets a digest for a category. Pass the `id` from the category's `digestSchedule`, plus only the fields you want to change. Fields you leave out keep their current value. A field can be changed only when its `editPolicy` is `editable`.
+
+<CodeGroup>
+```swift syntax
+await SuprSend.shared.user.preferences.updateDigestScheduleInCategory(
+  category: "category",
+  digestSchedule: UpdateCategoryDigestSchedulePayload(
+    id: "schedule_id",
+    time: String?,
+    dtstart: String?,
+    weekdays: [WeekDay]?,
+    monthdays: [MonthDay]?
+  )
+)
+```
+</CodeGroup>
+
+| `UpdateCategoryDigestSchedulePayload` field | Type | Description |
+| --- | --- | --- |
+| `id` (required) | `String` | The `id` of the category's `digestSchedule`. |
+| `time` | `String?` | New value for the schedule's `time` field. |
+| `dtstart` | `String?` | New value for the schedule's `dtstart` field. |
+| `weekdays` | `[WeekDay]?` | Days of the week: `.sunday`, `.monday`, `.tuesday`, `.wednesday`, `.thursday`, `.friday` or `.saturday`. |
+| `monthdays` | `[MonthDay]?` | Days of the month, as `MonthDay(pos:day:)`. `pos` is the 1-based position in the month (negative counts from the end). `day` is an optional list of `WeekDay` values the position applies to. |
+
+This call isn't debounced: the SDK sends the request immediately and the method waits for the reply.
+
+- **On success,** `response.body` is the updated `Category`. The SDK also merges it into the local preference data, and `.preferencesUpdated` fires with the full data.
+- **On failure,** `response.error` is set and `.preferencesError` fires.
+
+For example, a parent switches their "Homework updates" digest from daily to Monday and Friday at 18:00. The settings screen then shows the saved schedule straight from the reply:
+
+```swift norun
+// homeworkUpdates is the "homework-updates" Category from getPreferences
+let response = await SuprSend.shared.user.preferences.updateDigestScheduleInCategory(
+  category: "homework-updates",
+  digestSchedule: UpdateCategoryDigestSchedulePayload(
+    id: homeworkUpdates.digestSchedule!.id,
+    time: "18:00",
+    weekdays: [.monday, .friday]
+  )
+)
+
+if let error = response.error {
+  // show error.message to the parent
+} else {
+  let savedSchedule = response.body?.digestSchedule
+  // show savedSchedule on the settings screen
+}
+```
+
+**Returns:** `async -> CategoryAPIResponse`
+
+### Update properties in category
+
+Use this method to set the user's value for custom properties on a category. Take each `key`, and its allowed values, from the category's `properties`.
+
+<CodeGroup>
+```swift syntax
+await SuprSend.shared.user.preferences.updatePropertiesInCategory(
+  category: "category",
+  properties: [
+    UpdateCategoryPropertyPayload(key: "key", value: PropertyValue)
+  ]
+)
+
+enum PropertyValue: Codable, Equatable {
+  case string(String)
+  case number(Double)
+  case list([String])
+}
+```
+</CodeGroup>
+
+| `UpdateCategoryPropertyPayload` field | Type | Description |
+| --- | --- | --- |
+| `key` (required) | `String` | The property's `key`, from the category's `properties`. |
+| `value` (required) | `PropertyValue` | The user's value: `.string`, `.number` or `.list` of strings. |
+
+Like the digest schedule call, this call is sent immediately and awaited, not debounced. On success, `response.body` is the updated `Category`, which is also merged into the local preference data, and `.preferencesUpdated` fires. On failure, `response.error` is set and `.preferencesError` fires.
+
+For example, the same parent sets their child's grade on the "Homework updates" category:
+
+```swift norun
+let response = await SuprSend.shared.user.preferences.updatePropertiesInCategory(
+  category: "homework-updates",
+  properties: [
+    UpdateCategoryPropertyPayload(key: "child_grade", value: .string("grade-5"))
+  ]
+)
+```
+
+**Returns:** `async -> CategoryAPIResponse`
+
+### Errors
+
+Check a response's `error` before you use its `body`. These are the cases the SDK handles for you:
+
+| Case | What you get |
+| --- | --- |
+| Empty `category` argument | `error.type` is `.validation` and `error.message` is `Category parameter is missing`. The SDK doesn't call the API. |
+| Empty `channel` argument | `error.type` is `.validation` and `error.message` is `Channel parameter is missing`. The SDK doesn't call the API. |
+| HTTP status outside 2xx | `error` is always set. If the server sends no error, `error.type` is `.unknown` and `error.message` is the HTTP status text. |
+| Preference value the SDK doesn't recognise | The value is read as `.optOut`. The rest of the preferences response loads normally. |
 
 ### Event listeners
 
