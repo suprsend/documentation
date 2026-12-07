@@ -10,9 +10,9 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
-_None yet._
+_None._
 
 ## Absorbed
 
-- **2026-10-01** (local `docs/postman-sync-full`) — Live tokens in saved-response headers, `""` for array/object bodies, empty `raw` despite openapi examples, description text as `status`. → Sanitise saved responses, body generator rules, reason-phrase `status`, expanded `postman_sync.py check`, squash before ship (SKILL.md "What the collection must have", Procedure step 6).
-- **2026-09-29** (PR #252) — Publish failed with `malformedRequestError`: placeholder ids and environment-scope `variable[].type`. → Real `uuid.uuid4()` ids, collection-scope type enum, push via `postman_sync.py push` before merge (SKILL.md "Postman schema gotchas").
+- **2026-10-01** (local `docs/postman-sync-full`) — Live staging `ServiceToken SS.ST.*` values leaked into saved-response headers, empty bodies were emitted for array/object fields, and `status` held description text; `postman_sync.py check` missed it. → SKILL.md "What the collection must have" (sanitise saved responses, `[]`/`{}` bodies hydrated from `requestBody.example`, reason-phrase `status`) and Procedure step 6 (expanded check, squash before ship).
+- **2026-09-29** (PR #252) — Postman API rejected the collection: placeholder ids instead of UUIDs, and environment-scope `variable[].type` values. → SKILL.md "Postman schema gotchas" (`uuid.uuid4()` ids, `string|boolean|any|number` types, push via `postman_sync.py push` before merge).

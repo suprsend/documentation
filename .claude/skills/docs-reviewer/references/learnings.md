@@ -10,10 +10,13 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
-_None yet._
+_None._
 
 ## Absorbed
 
+- **2026-10-15** (local `docs/verify-claims-against-source`) — Reviewer deferred to a brief or existing doc over code. → SKILL.md step 3: order of truth is code > PRD/brief > existing docs; mismatch is a Blocker citing the code file and line.
+- **2026-10-15** (local `docs/verify-claims-against-source`) — Full-page audit found old wrong claims past reviews missed by checking only the diff. → SKILL.md step 3: validate every behavioural claim on each changed page and referenced neighbours; authoritative repos listed.
+- **2026-10-01** (local `docs/postman-sync-full`) — Live tokens in saved responses were caught only by a manual grep. → SKILL.md step 5c "Postman secret sweep".
 - **2026-10-21** (PR #286) — Review caught brief claims that contradicted code (fixed 2h `prep_lead`, timestamps in dashboard timezone not UTC, static lists not waited for) and SDK rows for an undeclared field. → Check brief-sourced behaviour against code, and check SDK request schemas before accepting SDK doc changes.
 - **2026-10-15** (local `docs/verify-claims-against-source`) — Reviewer deferred to briefs and existing docs when sources disagreed. → Order of truth code > PRD/brief > existing docs (SKILL.md step 3).
 - **2026-10-15** (local `docs/verify-claims-against-source`) — Full-page audit found stale claims past reviews missed because only the diff was checked. → Verify every claim on each changed page and referenced neighbours against the listed authoritative repos; flag doc-vs-doc contradictions with the repo that resolves them (SKILL.md step 3).
