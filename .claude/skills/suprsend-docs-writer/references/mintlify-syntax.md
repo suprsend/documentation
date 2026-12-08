@@ -111,7 +111,7 @@ curl -X POST ...
 </ResponseExample>
 ```
 
-`RequestExample`/`ResponseExample` pin to the right-hand column on API pages. On OpenAPI-generated pages, prefer fixing the spec (`x-codeSamples` for SDK snippets, `examples` for multiple responses, `x-mint.content` to prepend MDX, `x-hidden`/`x-excluded` for visibility) over hand-writing MDX.
+`RequestExample`/`ResponseExample` pin to the right-hand column on API pages. On OpenAPI-generated pages, prefer fixing the spec (`x-codeSamples` for SDK snippets, `examples` for multiple responses, `x-hidden`/`x-excluded` for visibility) over hand-writing MDX. Exception: a caveat or link to a guide goes in the page's MDX body as a `<Note>` below the frontmatter, not in `x-mint.content` or the spec description (repo convention, #271).
 
 ## Accordions (progressive disclosure)
 

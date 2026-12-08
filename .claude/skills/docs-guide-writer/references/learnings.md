@@ -10,7 +10,7 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
-_None yet._
+- **2026-12-08** (PR #271) — A clarification was written as a new subsection with Steps, a persona scenario, cURL and a Warning. The owner cut it to one sentence in the existing Note. → Clarifications stay inside the existing Note or section (SKILL.md step 2).
 
 ## Absorbed
 
