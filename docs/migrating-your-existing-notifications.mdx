@@ -5,14 +5,14 @@ description: "Migration strategy for moving your in-house notification system to
 
 This guide outlines the migration strategy for integrating SuprSend into your existing notification system. If you are setting up notifications from scratch, refer to the [Quick Start Guide](https://docs.suprsend.com/docs/quick-start-guide) instead.
 
-If you are looking for technical support, reach out to [support@suprsend.com](mailto:support@suprsend.com) and one of our solutions architect will design the entire migration plan befitting to your current notification architecture and business requirement.
+If you are looking for technical support, reach out to [support@suprsend.com](mailto:support@suprsend.com) and one of our solutions architects will design the entire migration plan befitting to your current notification architecture and business requirement.
 
 ## General migration approach
 
 There are three primary migration strategies for syncing your existing users and events:
 
 1. **Do one time migration of all users and setup event stream**, then configure notifications on a per-use case basis.
-2. [******Implement workflow API and identify recipients inline******](https://docs.suprsend.com/docs/trigger-workflow#triggering-workflow-via-api) to gradually sync users in SuprSend.
+2. [**Implement workflow API and identify recipients inline**](https://docs.suprsend.com/docs/trigger-workflow#triggering-workflow-via-api) to gradually sync users in SuprSend.
 3. **Third-Party CDP Integration:** If you already track data in a CDP (for example [Segment](https://docs.suprsend.com/docs/segment)), you can integrate it directly with SuprSend and go live without needing to set up any additional data sync in your codebase.
 
 If you have an event-stream-based system or cannot identify users within workflow triggers (for example sending to a group via an object), do [one time migration of users](https://docs.suprsend.com/docs/python-create-user-profile#bulk-api-for-handling-multiple-user-profiles) since both cases need pre-creation of users for successful workflow trigger.
@@ -26,7 +26,7 @@ For rest of the cases, you can go with either approaches. However, we recommend 
 - **Call SuprSend APIs from a central place for easy tracking and maintenance**: Your backend systems can communicate with SuprSend using a microservice or monolith to centralize all your communication triggers at a central place.\
   If you don't have these services in place, you can also call SuprSend APIs directly within the code. In this case, you should have a single function that calls SuprSend service and the same function is referred at the required places in the codebase.
 - **Introduce Messaging Queue for high notification volume**: If you have a respectable notification volume, introducing a messaging queue in between reduces reliability on the uptime of your internal systems and saves potential notification loss due to downtime of your backend machine or server.
-- **Implement retry mechanism for failure response**: It's a good practice to implement retry logic if SuprSend APIs doesn't return a 20x response.
+- **Implement retry mechanism for failure response**: It's a good practice to implement retry logic if SuprSend APIs don't return a 20x response.
 - **Sync existing data and assets**- There are 3 types of data entities in SuprSend - User Data (user, preferences), its modelling (Objects, tenants) and assets (template, workflow).
   - First, sync your [users](https://docs.suprsend.com/docs/users) and their [preferences](/docs/user-preferences). Do one time migration of existing data and setup integration to auto create new users on every profile change. Release it first so that data starts flowing into SuprSend.\
     Skip this step if you are going with inline user identification in workflow API.
@@ -45,7 +45,7 @@ Frontend implementation can be planned in parallel but it should be released aft
 ## Key migration steps
 
 <Steps>
-  <Step title="User data (Mandatory for Event-Based Triggers):">
+  <Step title="User data (mandatory for event-based triggers)">
     User data migration is required for [event-driven workflows](https://docs.suprsend.com/docs/trigger-workflow#event-based-trigger), as recipient profiles must exist beforehand for successful event triggers. If you are identifying recipients inline within [workflow triggers](https://docs.suprsend.com/docs/trigger-workflow#triggering-workflow-via-api) or using a [CDP connection](https://docs.suprsend.com/docs/segment), you can skip this step.
 
     **1.1. Setup user sync:**
@@ -56,13 +56,13 @@ Frontend implementation can be planned in parallel but it should be released aft
     **1.2. Migration Process:**
 
     - First set up and release continuous integration to auto-populate user profiles as they are identified/modified in your database.
-    - Perform a [one-time bulk migration](https://docs.suprsend.com/docs/python-create-user-profile#bulk-api-for-handling-multiple-user-profiles) of existing users. Since, profile updates are upsert functions, syncing the same profile again will not create duplicate users.
+    - Perform a [one-time bulk migration](https://docs.suprsend.com/docs/python-create-user-profile#bulk-api-for-handling-multiple-user-profiles) of existing users. Since profile updates are upsert functions, syncing the same profile again will not create duplicate users.
 
     **1.3. Required Data:**
 
     At a minimum, each user profile must include a unique, immutable identifier and channel details (for example email, phone number) for communication. Additional profile attributes, such as language and timezone, can be progressively synced alongside notification triggers.
   </Step>
-  <Step title="Modelling Additional Data Entities">
+  <Step title="Modelling additional data entities">
     In addition to users, your system may have other entities that require notification modelling from the start. If your system only requires direct user notifications and you always know the recipient in your trigger, you can just migrate users and you are good to go. For other cases, SuprSend supports two key concepts for user modelling:
 
     <Accordion title="Tenants">
@@ -80,7 +80,7 @@ Frontend implementation can be planned in parallel but it should be released aft
   </Step>
   <Step title="Templates">
     - If your templates are stored in your database, they can be migrated using template APIs (_currently in beta, [contact support](mailto:support@suprsend.com) for migration assistance_). We use handlebars as the templating language. So, if you have your variables in a different language, convert it into handlebars before syncing.
-    - If templates are part of your final trigger, you can create a template with all fields set as variable and pass the corresponding content dynamically in the trigger. However, to fully leverage the platform, we recommend a one-time bulk migration of templates. This will reduce engineering overhead as it the templates will be decoupled from the code and product / design team can manage template updates independently without engineering involvement.
+    - If templates are part of your final trigger, you can create a template with all fields set as variable and pass the corresponding content dynamically in the trigger. However, to fully leverage the platform, we recommend a one-time bulk migration of templates. This will reduce engineering overhead as the templates will be decoupled from the code and product / design team can manage template updates independently without engineering involvement.
     - For email templates, we recommend using our visual editor to design [template](https://docs.suprsend.com/docs/templates) directly on [SuprSend console](https://app.suprsend.com/en/staging/templates). While the initial setup may take some time, it significantly simplifies future template iterations. It also enables non-engineering teams to update templates independently, reducing dependency on developers.
   </Step>
   <Step title="Workflows">
@@ -95,12 +95,12 @@ Frontend implementation can be planned in parallel but it should be released aft
     - **Feature Flagging**: After achieving the design parity and implementing the Inbox integration, hide the new Inbox behind a feature flag and run it in parallel with your current implementation.
     - **Releasing without downtime**: As soon as your backend is released, remove the feature flag, switch off the current implementation and show SuprSend Inbox component. The notifications sent during parallel run of current and new SDK will be visible in SuprSend Inbox when switched.
   </Step>
-  <Step title="Migrate User Preferences">
+  <Step title="Migrate user preferences">
     - Use [Preference API](/reference/overview) for a one-time migration and capture future preferences through SuprSend’s [hosted preference page](/docs/user-preferences#hosted-preference-page) or [embeddable UI](/docs/user-preferences#hosted-preference-page).
-    - If you have an existing preference centre in your application, you can continue to use that. Just pass the updates via API back to SuprSend. Some companies also pass this data along with workflow trigger but we generally recommend syncing preferences in SuprSend, so you don't need to compute this everytime on trigger.
+    - If you have an existing preference centre in your application, you can continue to use that. Just pass the updates via API back to SuprSend. Some companies also pass this data along with workflow trigger but we generally recommend syncing preferences in SuprSend, so you don't need to compute this every time on trigger.
     - If preferences are managed directly by vendors (for example email opt-outs via suppression lists), SuprSend will automatically track these and mark the emails as inactive for a given period, generally 15 days, to ensure that we don't keep making vendor calls in case of hard bounce.
 
-      In this case, You can avoid adding SuprSend preference centre in the first integration, but we recommend adding it later. Vendor unsubscription page doesn't give granular preference control to users and leads to user resorting to channel-level unsubscriptions.
+      In this case, you can avoid adding SuprSend preference centre in the first integration, but we recommend adding it later. Vendor unsubscription page doesn't give granular preference control to users and leads to user resorting to channel-level unsubscriptions.
   </Step>
 </Steps>
 
