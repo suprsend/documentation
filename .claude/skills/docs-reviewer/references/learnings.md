@@ -10,7 +10,7 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
-_None._
+- **2026-12-08** (PR #350) — The reviewer passed an example built on a persona that isn't in `customers.md`; the owner replaced it. → Flag a persona that isn't in `customers.md` as Should-fix (SKILL.md step 7).
 
 ## Absorbed
 
