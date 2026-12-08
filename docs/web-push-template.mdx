@@ -11,48 +11,80 @@ The Web Push editor is a form with title, body, image, action URL, and buttons -
 
 ## Web Push fields
 
-**Title** - single-line heading. Keep under 40 characters (Windows truncates aggressively; macOS is more generous). Supports Handlebars variables.
+### Browser support
 
-**Large Icon** - shown to the right of the notification text. Set it per template in the **Icon** field (recommended 256 × 256 px). The field is empty by default, so no icon is sent unless you set one.
+Title, body, action URL and TTL work in every browser. The other fields depend on the browser, so users on some browsers see a simpler notification. Make sure the title and body make sense on their own.
 
-**Body** - 2-3 lines max. One sentence with a clear CTA is ideal. Supports Handlebars variables.
+| Field | Chrome, Edge, Brave | Firefox | Safari |
+|---|---|---|---|
+| Title | ✅ | ✅ | ✅ |
+| Body | ✅ | ✅ | ✅ |
+| Large Icon | ✅ | ✅ | ❌ Shows your site's icon instead |
+| Banner Image | ✅ | ❌ | ❌ |
+| Action URL | ✅ | ✅ | ✅ |
+| Action Buttons | ✅ | ✅ Firefox 152 and later | ❌ |
+| TTL | ✅ | ✅ | ✅ |
 
-**Banner Image URL** - *optional.* 2:1 aspect ratio (recommended 720x480), under 200 KB for instant rendering. Formats: PNG, JPG, JPEG.
+The operating system can also limit what shows. For example, Chrome on macOS uses native macOS notifications, which don't show the banner image.
 
-**Action URL** - URL opened on notification click. Always include one - without it, clicking does nothing. Supports Handlebars variables.
+### Title
 
-**Action Buttons** - *optional.* Up to 2 buttons with action-oriented labels (2-3 words: "View Order", "Shop Now"). Supports Handlebars. Only visible on Chromium browsers (Chrome, Edge, Brave) - on Firefox and Safari, only the title, body, and click action are shown.
+Single-line heading. Keep it under 40 characters: Windows truncates aggressively, while macOS is more generous. Supports Handlebars variables.
+
+### Large Icon
+
+Shown to the right of the notification text. Set it per template in the **Icon** field (recommended 256 × 256 px). The field is empty by default, so no icon is sent unless you set one. Safari doesn't show it and uses your site's icon instead.
+
+### Body
+
+2-3 lines max. One sentence with a clear CTA is ideal. Supports Handlebars variables.
+
+### Banner Image URL
+
+*Optional.* 2:1 aspect ratio (recommended 720x480), under 200 KB for instant rendering. Formats: PNG, JPG, JPEG. Only Chromium browsers show it, and not on macOS. See [Browser support](#browser-support).
+
+### Action URL
+
+URL opened when the user clicks the notification. Always include one: without it, clicking does nothing. Supports Handlebars variables.
+
+### Action Buttons
+
+*Optional.* Up to 2 buttons with action-oriented labels of 2-3 words, like "Join Call" or "View Report". Supports Handlebars. Buttons show on Chromium browsers (Chrome, Edge, Brave) and Firefox 152 and later. Safari doesn't show them. See [Browser support](#browser-support).
 
 ### Time to live (TTL)
 
-*Optional.* TTL sets how long a web push notification stays deliverable. Use it for time-sensitive alerts, like a flash sale that ends in 2 hours. That way, a user whose laptop was closed doesn't get the alert after the sale is over.
+*Optional.* TTL is how long a web push notification stays deliverable when the user doesn't have their browser open. If they open the browser within the TTL, the notification is shown. If they open it later, the notification is dropped.
 
-{/* SCREENSHOT: Web Push editor with the TTL toggle on and Fixed selected (Days, Hours, Minutes, Seconds dropdowns). Capture with flow templates/webpush-set-ttl. */}
+For example, a sales tool sends reps "Your client demo starts in 15 minutes." With a 15-minute TTL, a rep who opens their browser after the demo has ended doesn't get a reminder for a meeting that's already over.
+
+<Frame caption="TTL toggle on, with Fixed selected">
+  <img src="/images/docs/templates-editor-web-push-ttl.png" alt="Web Push editor TTL setting turned on with Fixed selected, showing Days, Hours, Minutes and Seconds dropdowns and the hint Between 1 second and 28 days" />
+</Frame>
 
 Turn on the **TTL** toggle, then pick how to set it:
 
-- **Fixed**: choose a duration in the **Days**, **Hours**, **Minutes** and **Seconds** dropdowns. It must be between 1 second and 28 days. For example, an order-shipped push could use 1 day.
-- **Dynamic**: enter a Handlebars variable from your trigger data, for example `{{ends_in}}` when your `flash_sale_started` event sends `"ends_in": "2h"`. SuprSend resolves the variable at send time. It doesn't check the value as a duration when you save the template.
+- **Fixed**: choose a duration in the **Days**, **Hours**, **Minutes** and **Seconds** dropdowns. It must be between 1 second and 28 days. For example, 15 minutes for the demo reminder.
+- **Dynamic**: enter a Handlebars variable from your trigger data, for example `{{starts_in}}` when your `demo_reminder` event sends `"starts_in": "15m"`. Use this when the time left varies per notification, so each reminder stops being deliverable once its demo starts. SuprSend resolves the variable at send time. It doesn't check the value as a duration when you save the template.
   {/* TODO(verify): which formats a dynamic TTL value can render to (duration string like 2h, integer seconds?) and what happens if it renders empty, invalid or above 28d — owner said "confirm from code"; runtime code not available to the executor. */}
 
 If you leave TTL off, SuprSend sends the notification with a TTL of 1 hour.
 
-#### TTL in the template JSON
+**TTL in the template JSON**
 
 If you manage templates through the [Management API](/reference/upsert-variant-v2) or the CLI, TTL is the `ttl` object in the Web Push content. It is optional, and `null` when TTL is off.
 
 | Field | Type | Description |
 |---|---|---|
 | `ttl.type` | string | `fixed` or `dynamic`. Defaults to `fixed`. |
-| `ttl.value` | string | Up to 500 characters. For `fixed`, a duration in `XXdXXhXXmXXs` format between 1 second and 28 days, like `1d`, `2h` or `1d2h`. Each unit must be in range, so `60m` and `25h` aren't valid; write `1h` and `1d1h` instead. `0` isn't allowed. For `dynamic`, a Handlebars variable such as `{{ends_in}}`. |
+| `ttl.value` | string | Up to 500 characters. For `fixed`, a duration in `XXdXXhXXmXXs` format between 1 second and 28 days, like `1d`, `2h` or `1d2h`. Each unit must be in range, so `60m` and `25h` aren't valid; write `1h` and `1d1h` instead. `0` isn't allowed. For `dynamic`, a Handlebars variable such as `{{starts_in}}`. |
 
 ```json Web Push content with a fixed TTL norun
 {
-  "header": "Your order has shipped",
-  "body": "Track your package to see when it arrives.",
+  "header": "Your client demo starts in 15 minutes",
+  "body": "Join the call from your calendar invite.",
   "ttl": {
     "type": "fixed",
-    "value": "1d"
+    "value": "15m"
   }
 }
 ```
@@ -144,14 +176,7 @@ Click **Commit** in the top bar to publish the current draft as a new live versi
 
 <AccordionGroup>
   <Accordion title="Which browsers support which features?">
-    | Feature | Chrome | Firefox | Safari (macOS) | Edge |
-    |---|---|---|---|---|
-    | Title + Body | Yes | Yes | Yes | Yes |
-    | Banner Image | Yes | Yes | No | Yes |
-    | Action Buttons | Yes (up to 2) | No | No | Yes (up to 2) |
-    | Large Icon | Yes | Yes | No | Yes |
-
-    Action buttons only render on Chromium browsers. Design your notification so the core message is in the title + body, with buttons as an enhancement.
+    Title, body, action URL and TTL work in every browser. Banner images show only on Chromium browsers (Chrome, Edge, Brave). Action buttons show on Chromium browsers and Firefox 152 and later. Safari shows its own site icon instead of the large icon. See the full table in [Browser support](#browser-support).
   </Accordion>
 
   <Accordion title="How do I change the large icon?">
