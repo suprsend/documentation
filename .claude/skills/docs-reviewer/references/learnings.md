@@ -10,15 +10,14 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
-- **2026-10-01** (local `docs/postman-sync-full`) — Round 1 of the postman full
-  reconcile shipped four live staging `ServiceToken SS.ST.*` values in saved
-  responses. The reviewer caught them, but only because they happened to grep
-  for `SS.ST.`; `postman_sync.py check` reported clean because it only inspected
-  top-level `request.header`. → Rule now in SKILL.md step 5c "Postman secret
-  sweep": every PR touching `postman/collection.json` gets an independent sweep
-  of `response[*].header` and `response[*].originalRequest.header` for literal
-  `Bearer <token>` / `ServiceToken <token>` values and for `SS.ST./SS.WS./SS.API.`
-  prefixes anywhere in the file. Any hit is a blocker. Don't rely on the sync
-  script alone.
+_None._
 
 ## Absorbed
+
+- **2026-10-15** (local `docs/verify-claims-against-source`) — Reviewer deferred to a brief or existing doc over code. → SKILL.md step 3: order of truth is code > PRD/brief > existing docs; mismatch is a Blocker citing the code file and line.
+- **2026-10-15** (local `docs/verify-claims-against-source`) — Full-page audit found old wrong claims past reviews missed by checking only the diff. → SKILL.md step 3: validate every behavioural claim on each changed page and referenced neighbours; authoritative repos listed.
+- **2026-10-01** (local `docs/postman-sync-full`) — Live tokens in saved responses were caught only by a manual grep. → SKILL.md step 5c "Postman secret sweep".
+- **2026-10-21** (PR #286) — Review caught brief claims that contradicted code (fixed 2h `prep_lead`, timestamps in dashboard timezone not UTC, static lists not waited for) and SDK rows for an undeclared field. → Check brief-sourced behaviour against code, and check SDK request schemas before accepting SDK doc changes.
+- **2026-10-15** (local `docs/verify-claims-against-source`) — Reviewer deferred to briefs and existing docs when sources disagreed. → Order of truth code > PRD/brief > existing docs (SKILL.md step 3).
+- **2026-10-15** (local `docs/verify-claims-against-source`) — Full-page audit found stale claims past reviews missed because only the diff was checked. → Verify every claim on each changed page and referenced neighbours against the listed authoritative repos; flag doc-vs-doc contradictions with the repo that resolves them (SKILL.md step 3).
+- **2026-10-01** (local `docs/postman-sync-full`) — Live staging `ServiceToken` values in saved responses slipped past `postman_sync.py check`. → Independent Postman secret sweep of saved-response headers and `SS.ST./SS.WS./SS.API.` prefixes (SKILL.md step 5c).
