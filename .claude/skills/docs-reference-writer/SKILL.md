@@ -23,8 +23,14 @@ Read `references/learnings.md` first.
   - variants go in the request body's named `examples` (one per way of calling it) and
     error responses under their status codes;
   - SDK snippets go in `x-codeSamples` (Node, Python, Go, Java at least, from the SDK code);
-  - extra prose before the generated content goes in `x-mint.content`.
-  Only hand-write MDX for what the spec can't express. Validate with
+  - behaviour caveats, applicability rules and links to a guide go in the MDX body of
+    `reference/<slug>.mdx`, below the frontmatter, as a `<Note>` (see
+    `reference/bulk-update-messages.mdx`, `reference/cancel-workflow.mdx`). The page isn't
+    regenerated, so this content stays. Keep the spec `description` to what the endpoint
+    does and how its filters combine. Don't use `x-mint.content`: no page in this repo uses
+    it (#271: the owner moved a "disabling or deleting a workflow doesn't cancel its runs"
+    sentence out of the spec description and into a `<Note>` on the page).
+  Hand-write MDX only for what the spec can't express, like those notes. Validate with
   `npx mintlify openapi-check openapi.yaml`.
 - **Workflow node pages** (`reference/workflow-nodes/*`) and template/schema pages: the
   source of truth is `github.com/suprsend/schema`. Clone it and take node fields, types and

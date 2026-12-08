@@ -19,6 +19,10 @@ Read `references/learnings.md` first.
 2. **List their questions in order** and build the outline from them
    (`suprsend-docs-writer` → Step 2). Don't start from a template. For an update, first
    check if the current outline already has a place for the answer. If it does, use it.
+   A clarification usually comes down to one or two sentences in the Note or section that
+   already covers the topic. Don't build a new subsection with `<Steps>`, a persona
+   scenario or code around it, even if the brief asks for one. Write the short version
+   and mention the brief's larger plan under Gaps (#271).
 3. **Carry one scenario through the page.** Open with why this persona needs it (one
    line), then show the setup, code and result for that same scenario.
 4. **Link to reference, don't copy it.** Show only the fields the scenario uses, then

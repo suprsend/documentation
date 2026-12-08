@@ -54,9 +54,24 @@ never has to guess a parameter name, a default, or which page to edit.
    plan both: put the recommended option in `pages[]`, describe the other option and its
    page list in `open_questions` ("New page `docs/x.mdx` vs sections in A, B and C"), and
    keep `confidence` below 0.8 so a human picks before anything is written.
+   The same applies inside a page. For a `clarification` or `docs_bug`, the fix is usually
+   the missing sentence added to the Note or section that already covers the topic. Plan a
+   new subsection with `<Steps>`, a persona walkthrough or sample code only when the reader
+   can't act from that sentence plus a link. A different action (delete vs disable) gets
+   its own sibling section, not a sentence squeezed into the other one's Note (#271: the
+   owner replaced a planned "Retiring a workflow" procedure with one sentence in the
+   existing disable Note and added a short "Deleting a workflow" section).
 7. **Verify facts.** For every claim the doc will make (param name, type, default,
    enum values, limits, error strings, version it shipped in), find the evidence in code
    or in the thread and cite it (`src/workflow.ts:88`, commit sha, or a short quote).
+   **Search the code before you ask.** Before you write an open question, look for the
+   answer in the repo that owns the behaviour: the SDK, CLI or MCP repo in
+   `config.yml → code_repos`, the API's validators, or the backend if you can read it.
+   For "which version shipped this", find the first release that contains the change
+   (`gh release list -R suprsend/<repo>`, `git tag --contains <sha>`) and cite it. Keep a
+   question open only when the code can't answer it, and say where you looked (#284: CLI
+   version; #271: the owner answered "check the backend / MCP repo code" for 3 of 4
+   questions).
    Unverifiable → it becomes an `open_question`, not a fact. A product brief, PRD or spec
    is **intent, not evidence**: every behaviour, number and UI label from it needs code,
    a staging result or a current dashboard screenshot before it becomes a fact (#286:
@@ -105,9 +120,13 @@ never has to guess a parameter name, a default, or which page to edit.
   (`<section>/<procedure>`), the page, the user's goal, where it starts if you know, and
   the moments worth a screenshot. Existing flows live in `.docs-agent/flows/`. Reuse
   their ids when the procedure already has one.
-- REST API change → the page to edit is `openapi.yaml` (doc_type `api_reference`): the
-  `reference/*.mdx` pages are generated from it. Add a new `reference/<slug>.mdx` +
-  `docs.json` entry only for a new endpoint. Workflow node or template schema change →
+- REST API change → the page to edit is `openapi.yaml` (doc_type `api_reference`): fields,
+  examples and responses on `reference/*.mdx` pages come from it. A caveat about how the
+  endpoint behaves (what it doesn't do, which values apply where, a link to a guide)
+  belongs in the `reference/<slug>.mdx` body as a `<Note>`. Plan it as that page, not as
+  spec description text. The page is a frontmatter wrapper you can edit, not a generated
+  file (#271). Add a new `reference/<slug>.mdx` + `docs.json` entry only for a new
+  endpoint. Workflow node or template schema change →
   `reference/workflow-nodes/*` with `suprsend/schema` as the source.
 - SDK pages only for fields the SDK declares. A new API field can pass through an SDK
   untouched (its body schema allows extra keys) without the SDK supporting it. Check
