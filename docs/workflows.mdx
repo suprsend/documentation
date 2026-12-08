@@ -1,323 +1,133 @@
 ---
 title: "Workflows overview"
 sidebarTitle: "Workflow"
-description: "Understand what a SuprSend workflow is and how to design, test, trigger, and track notification workflows across email, SMS, push, and other channels."
+description: "What a SuprSend workflow is, how a run executes, how it starts and goes live, who it notifies, and how to stop or retire it."
 ---
 
-Workflow acts as the notification powerhouse where you define the logic and stitch individual pieces together, like [user](/docs/users), [template](/docs/templates), [vendor](/docs/vendors), and [preferences](/docs/user-preferences), to deliver notifications to the end user.
+A workflow is the logic that decides who gets notified, when and on which channel. It ties together [users](/docs/users), [templates](/docs/templates), [vendors](/docs/vendors) and [preferences](/docs/user-preferences). You design the steps once on the dashboard, and your code only tells SuprSend when to run them.
 
-A workflow comprises a series of steps that, when performed in sequence, form the notification journey. There exists primarily four types of workflow steps, referred to as workflow nodes in SuprSend:
+The example on this page: say your freight platform reminds each customer's account admin about overdue invoices. The workflow `invoice-overdue-reminder` sends a first reminder by email and waits up to a day for payment. If the invoice is still unpaid, it sends a second reminder to Inbox, and by email if the Inbox message isn't seen.
 
-<AccordionGroup>
-  <Accordion title="Trigger: Initiates the workflow">
-    [Trigger](/docs/trigger-workflow) node initiates the workflow and delivers the first notification. You can trigger a workflow through an event call or a direct API call to SuprSend. Events fall into three categories:
-
-    **1. External actions performed by users on your platform**, such as `post like` or `new comment`. To track these actions, integrate the [frontend SDK](/docs/integrate-javascript-sdk) into your product or use the [backend SDK](/docs/integrate-python-sdk) or [HTTP API](/reference/overview).
-
-    **2. User entering or leaving a list**, such as when `users unsubscribe from a topic`. These events fire automatically when you add a list entry/exit [trigger node](/docs/design-workflow#1-trigger-node) to a workflow using a SuprSend-managed list.
-
-    **3. Internal trigger from backend logic**, based on data or state changes like `shipment out for delivery` or `job closed`.
-
-  </Accordion>
-
-  <Accordion title="Functions: Logical steps in the workflow">
-    Functions represent logical steps in a workflow-such as [delay](/docs/delay), [batch](/docs/batch) to combine notifications into one summarized message, or implementing conditional waits.
-  </Accordion>
-
-  <Accordion title="Branches: Splits execution in conditional branches">
-    Split the workflow into parallel flows where the user follows one branch based on a condition. for example, the [wait until](/docs/wait-until) branch holds the user until they meet the required condition.
-  </Accordion>
-
-  <Accordion title="Delivery: sends notification">
-    Delivery Nodes represent the final send steps that deliver notifications to users. Templates define the content of each notification. You can send notifications through a [single channel](/docs/delivery-single-channel), [multi-channel](/docs/delivery-multi-channel), or apply [channel routing](/docs/smart-delivery) for sequential delivery across multiple channels.
-  </Accordion>
-
-</AccordionGroup>
-
-## Create workflow
-
-In SuprSend, you can group multi-channel and multi-stakeholder notifications in a single workflow, by considering the workflow as a sequence of notifications.
-
-One example of a multi-channel, multi-stakeholder workflow involves sending a series of payment reminders to a company's users.
-
-* The system sends the first reminder to the account admins via email.
-
-* The second reminder reaches both the admins and the finance team of the company-first via Inbox, then via email if the notification isn’t seen on Inbox.
-
-<Frame caption="Payment Reminder workflow">
-  <img src="/images/docs/cc80ef8-image.png" />
+<Frame caption="A payment reminder workflow: email reminder, wait for payment, then a second reminder through Smart Channel Routing.">
+  <img src="/images/docs/cc80ef8-image.png" alt="Workflow editor in draft mode with a trigger, a Reminder 1 email node, a Wait for 1 day node with the condition Payment not made, and two Smart Channel Routing reminder nodes" />
 </Frame>
 
-Creating a single workflow to track the journey linked to a trigger helps simplify tracking the entire flow—for example, understanding how many users saw the first notification, how many dropped off after the second, which channel performs best, and more. Fewer workflows mean cleaner analytics and easier debugging.
+## How a workflow runs
+
+Each trigger starts one run per recipient. A trigger with three recipients becomes three runs.
+
+```mermaid
+flowchart LR
+  A[Trigger arrives] --> B[One run per recipient]
+  B --> C{Opted out of the<br/>preference category?}
+  C -- Yes --> D[Run doesn't start]
+  C -- No --> E[Nodes run in order]
+  E --> F[Delivery node skips<br/>opted-out channels]
+  F --> G[Your vendors send<br/>the message]
+```
+
+SuprSend checks category opt-outs when the workflow is triggered, and channel opt-outs at each delivery node.
+
+The trigger node only starts the workflow. It never sends anything, so a workflow needs at least one delivery node to notify anyone.
+
+## What a workflow can do: node types
+
+A workflow is built from nodes in five groups.
+
+| Group | What it does | Nodes | In the invoice reminder |
+|---|---|---|---|
+| **Trigger** | Starts the workflow and holds its trigger conditions. | [Event, workflow API, or list entry/exit](/docs/design-workflow#1-trigger-node) | Workflow API trigger, with cancellation key `data.invoice_id` |
+| **Delivery** | Sends the message, using a live template. | [Single channel](/docs/delivery-single-channel) (Email, SMS, WhatsApp, Inbox, Mobile Push, Web Push, Slack, MS Teams), [Multi-channel](/docs/delivery-multi-channel), [Smart Channel Routing](/docs/smart-delivery), [Webhook](/docs/webhook) | Reminder 1 (email); Reminder 2 (Smart Channel Routing, Inbox first) |
+| **Function** | Adds timing and logic. | [Delay](/docs/delay), [Batch](/docs/batch), [Digest](/docs/digest), [Time Window](/docs/time-window), [Data Transform](/docs/data-transform), [Invoke Workflow](/docs/invoke-workflow), [Cancel Workflow](/docs/cancel-workflow) | Cancel Workflow, in a separate `payment_received` workflow |
+| **Branch** | Splits the run into paths, or holds it until a condition is met. | [Branch](/docs/branch), [Wait Until](/docs/wait-until) | Wait Until: holds the run up to 1 day until payment |
+| **Data update** | Fetches or changes data during the run. | [Fetch](/docs/fetch), [Update User Profile](/docs/update-user-profile), [Add / Remove user from list](/docs/add-user-to-list), [Update Object Subscription](/docs/subscribe-to-object) | Not used |
+
+Each workflow also has settings that apply to every run: a [preference category](/docs/notification-category) (required), trigger conditions, and an optional [throttle](/docs/throttle) that limits runs per user. Full list and settings: [Design workflow](/docs/design-workflow#designing-workflow).
+
+## How a workflow starts
+
+- **Event:** your code sends what happened, and every workflow linked to that event name runs. One workflow can listen for up to 10 events. The user for the `distinct_id` must already exist in SuprSend, otherwise SuprSend discards the event.
+- **Workflow API:** your code calls one workflow by its slug and passes the recipients and data. You don't need to create the user first.
+- **List entry or exit:** the workflow starts when a user joins or leaves a [list](/docs/lists).
+
+For one-off sends, you can also [trigger a workflow from Google Sheets](/docs/trigger-workflow#triggering-workflow-using-google-sheets). To pick between event and API, see [Event vs Workflow API](/docs/guides/event-vs-workflow-api).
+
+The invoice reminder uses the workflow API:
+
+```bash
+curl --request POST \
+  --url https://hub.suprsend.com/trigger/ \
+  --header 'Authorization: Bearer __YOUR_API_KEY__' \
+  --header 'content-type: application/json' \
+  --data '{
+    "workflow": "invoice-overdue-reminder",
+    "recipients": ["usr_8f3k2m"],
+    "tenant_id": "freightco-eu",
+    "data": {
+      "invoice_id": "INV-20931",
+      "amount": "$1,240.00",
+      "due_date": "2026-12-01"
+    }
+  }'
+```
+
+Full payload and SDK examples: [Trigger workflow](/docs/trigger-workflow).
+
+## How changes go live
+
+A new workflow starts as a draft, and every later edit saves to a draft too. Triggers keep running the live version until you commit (publish) the draft. Commit from the **Commit Changes** button in the editor, or with the [Commit Workflow API](/reference/commit-workflow).
 
 <Tip>
-  **Test your workflows in staging workspace before deploying to production:**
-
-  Design your workflows in the staging workspace first and trigger a test workflow before making it live for your production users. Once your workflow is well tested and working, [clone](/docs/design-workflow#cloning-a-workflow) it to the production workspace.
+  Build and test workflows in your staging workspace, then [clone](/docs/design-workflow#cloning-a-workflow) them to production. The clone arrives as a draft, so commit it there to make it live.
 </Tip>
 
-### Preference categories
+## Who receives it
 
-Each workflow connects to a preference category, which helps group related workflows. Users can manage their preferences across these groups. For instance, you can group all shipment-related messages under the category `Delivery updates`, allowing users to turn off email alerts and receive them only via push notifications.
+- **Recipients:** each recipient gets its own run. You can pass up to 100 recipients in one trigger. To notify more than 1,000 users, use [lists](/docs/lists) and [broadcasts](/docs/broadcast).
+- **Actor:** the user who performed the action, passed so the template can include their details.
+- **Preference category:** every workflow belongs to one. The root categories are System, Transactional and Promotional, and users set preferences on the sub-categories inside them. Put the invoice reminder in a "Billing" sub-category under Transactional, and a user can turn off billing emails but keep them in Inbox. See [Preference categories](/docs/notification-category).
+- **Tenant:** pass `tenant_id`, such as `freightco-eu`, and the run uses that customer's tenant properties in templates, their tenant preferences and their vendor routing. Without it, the run uses the `default` tenant. See [Tenant workflows](/docs/tenant-workflows).
 
-This preference setting automatically applies to all workflows under the category `Delivery updates`. Learn more about [preference categories here](/docs/notification-category).
+## See what happened
 
-### Version control for workflows
+[Logs](/docs/logging) record every run in three stages: requests (SuprSend accepted your call), [workflow executions](/docs/workflow-execution-logs) (each step that ran), and messages (what reached the user). A **Completed** workflow execution doesn't mean the message was delivered. Only the message log confirms delivery.
 
-The system first saves all workflow changes in a draft version and only makes them live after you commit the updates. This approach lets you confidently update workflows without affecting any that currently run in production.
+- [Analytics](/docs/analytics) shows trends per workflow and per channel.
+- [Error guides](/docs/error-guides) explain each error and how to fix it.
+- Delivery statuses show up only after you add SuprSend's callback URL in each vendor's dashboard.
+- To get status updates in your own system, add an [outbound webhook](/docs/outbound-webhook), or export data with the [S3 connector](/docs/amazon_s3).
 
-<Frame>
-  <img src="/images/docs/c0aeee1-image.png" />
-</Frame>
+## Stop runs, pause or retire a workflow
 
-## Trigger workflow
+**Cancel runs you no longer need.** Once the customer pays, the second reminder is pointless. A small workflow triggered by the `payment_received` event uses a [Cancel Workflow node](/docs/cancel-workflow). It matches runs of `invoice-overdue-reminder` for the same recipient and the same cancellation key (`data.invoice_id`), and stops them. Messages already sent stay sent. To cancel from your own code, use the [Cancel Workflow API](/reference/cancel-workflow).
 
-Workflows created on SuprSend dashboard can [trigger via an event call](/docs/trigger-workflow#event-based-trigger) or via a [direct API call](/docs/trigger-workflow#triggering-workflow-via-api).
+**Disable** a workflow to stop new triggers. Its design and history stay, and you can re-enable it at any time. See [Disabling a workflow](/docs/design-workflow#disabling-a-workflow).
 
-<AccordionGroup>
-  <Accordion title="via workflow API">
-    For transactional use cases such as One-Time Password (OTP), authentication, and verification notifications-where you must provide dynamic user channel information or sensitive data at the time of sending-you can include all data and recipient information in a single API request. This method doesn’t require creating a user beforehand to trigger the notification, making it ideal for migrating existing notifications to SuprSend. Below is an example payload that demonstrates a dynamic workflow setup for an OTP notification.
-
-<CodeGroup>
-  ```python Python
-  from suprsend import Event
-  from suprsend import WorkflowTriggerRequest
-
-  supr_client = Suprsend("_workspace_key_", "_workspace_secret_")
-
-  # Prepare workflow payload
-  w1 = WorkflowTriggerRequest(
-    body={
-      "workflow": "login_otp",
-      "recipients": [
-        {
-          "distinct_id": "0gxxx9f14-xxxx-23c5-1902-xxxcb6912ab09",
-          "$sms": ["+15555555555"]
-        }
-      ],
-      # variable data in your template
-      "data":{
-        "OTP": "1234"
-      }
-    }
-    )
-
-  # Trigger workflow
-  response = supr_client.workflows.trigger(w1)
-  print(response)
-  ```
-
-  ```node Node
-  const {Suprsend, WorkflowTriggerRequest} = require("@suprsend/node-sdk");
-  const supr_client = new Suprsend("_workspace_key_", "_workspace_secret_");
-
-  // Prepare workflow payload
-  const body = {
-      "workflow": "login_otp",
-      "recipients": [
-        {
-          "distinct_id": "0gxxx9f14-xxxx-23c5-1902-xxxcb6912ab09",
-          "$sms": ["+15555555555"]
-        }
-      ],
-      "data":{
-        "OTP": "1234"
-      }
-  }
-  const w1 = new WorkflowTriggerRequest(body)
-
-  // Trigger workflow
-  const response = supr_client.workflows.trigger(w1);
-  response.then(res => console.log("response", res));
-  ```
-
-  ```go Go
-  package main
-
-  import (
-    "log"
-    suprsend "github.com/suprsend/suprsend-go"
-  )
-
-  // Initialize SDK
-  func main() {
-    suprClient, err := suprsend.NewClient("_workspace_key_", "_workspace_key_")
-    if err != nil {
-      log.Println(err)
-    }
-    _ = suprClient
-    triggerWorkflowAPI(suprClient)
-  }
-
-  func triggerWorkflowAPI(suprClient *suprsend.Client) {
-
-    // Create WorkflowRequest body
-    wfReqBody := map[string]interface{}{
-      "workflow": "login_otp",
-      "recipients": []map[string]interface{}{
-        {
-          "distinct_id":  "0gxxx9f14-xxxx-23c5-1902-xxxcb6912ab09",
-          "$sms": []string{"+15555555555"},
-        },
-      },
-      // # data can be any json / serializable python-dictionary
-      "data": map[string]interface{}{
-        "OTP":    "1234",
-      },
-    }
-
-    w1 := &suprsend.WorkflowTriggerRequest{
-      Body: wfReqBody,
-    }
-    // Call Workflows.Trigger to send request to Suprsend
-    resp, err := suprClient.Workflows.Trigger(w1)
-    if err != nil {
-      log.Fatalln(err)
-    }
-    log.Println(resp)
-  }
-  ```
-</CodeGroup>
-
-<Warning>
-  It's a new workflow method available in the SDK versions below (Python >= v0.11.0, Go >= v0.5.1, and Node >= 1.10.0). Upgrade to the latest version if you're using an older SDK.
-</Warning>
-
-
-  </Accordion>
-
-  <Accordion title='Event based Trigger'>
-    Below is a sample event call to trigger the payment reminder workflow. You can trigger these events by integrating one of the frontend or backend SDKs, or by integrating with your Customer Data Platform (CDP) like [Segment](/docs/segment) and mapping the events passed through these platforms as your workflow trigger.
-
-<CodeGroup>
-  ```python Python
-  from suprsend import Event
-
-  # Track Event Example
-  distinct_id = "0fxxx8f74-xxxx-41c5-8752-xxxcb6911fb08"
-  event_name = "Payment Pending"
-  properties = {
-    "first_name": "User",
-    "invoice_amount": "$5000",
-    "invoice_id":"Invoice-1234"
-  }
-  event = Event(distinct_id=distinct_id, event_name=event_name, properties=properties)
-
-  # Track event
-  response = supr_client.track_event(event)
-  print(response)
-  ```
-
-  ```javascript Node.js
-  const { Event } = require("@suprsend/node-sdk");
-
-  // Track Event Example
-  const distinct_id = "0fxxx8f74-xxxx-41c5-8752-xxxcb6911fb08"
-  const event_name = "Payment Pending"
-
-  const properties = {
-    "first_name": "User",
-    "invoice_amount": "$5000",
-    "invoice_id":"Invoice-1234"
-  }
-
-  const event = new Event(distinct_id, event_name, properties)
-
-  // Track event
-  const response = supr_client.track_event(event)
-  response.then((res) => console.log("response", res));
-  ```
-
-  ```java Java
-  import org.json.JSONObject;
-
-  import suprsend.Suprsend;
-  import suprsend.Event;
-
-  public class Event {
-    public static void main(String[] args) throws Exception {
-      trackEvent();
-    }
-
-    private static Subscriber trackEvent() throws SuprsendException {
-      Suprsend suprsendClient = new Suprsend("_workspace_key_", "_workspace_secret_");
-
-      String distinctId = "0fxxx8f74-xxxx-41c5-8752-xxxcb6911fb08";
-      String eventName = "Payment Pending";
-
-      JSONObject eventProps = new JSONObject()
-        .put("first_name", "User")
-        .put("invoice_amount", "$5000");
-     	  .put("invoice_id", "Invoice-1234");
-
-      Event e = new Event(distinctId, eventName, eventProps);
-
-      // Track event
-      JSONObject response = suprClient.trackEvent(e);
-      System.out.println(response);
-    }
-  ```
-
-  ```go Go
-  ev := &suprsend.Event{
-    EventName:  "Payment Pending",
-    DistinctId: "0fxxx8f74-xxxx-41c5-8752-xxxcb6911fb08",
-    Properties: map[string]interface{}{
-      "first_name": "User",
-      "invoice_amount": "$5000",
-      "invoice_id":"Invoice-1234"
-    }
-  }
-
-  // Send event to Suprsend by calling .TrackEvent
-  _, err = suprClient.TrackEvent(ev)
-  if err != nil {
-    log.Fatalln(err)
-  }
-  ```
-</CodeGroup>
+**Delete** a workflow you'll never need again. Deleting is permanent, and you do it with the [Delete Workflow API](/reference/delete-workflow). See [Deleting a workflow](/docs/design-workflow#deleting-a-workflow).
 
 <Note>
-  **User profile should be created in SuprSend for passing in event call:**
-
-  You must create the user profile beforehand for the `distinct_id` passed in your event call. If the user isn't present, the event call discards it.
+  Disabling or deleting a workflow doesn't stop runs that already started, such as runs waiting in a delay or Wait Until node. They still send when the wait ends. Before you delete, cancel them with the [Cancel Workflow API](/reference/cancel-workflow), passing the slug in `workflow`. The API only finds runs started in the last 30 days.
 </Note>
 
-</Accordion>
+## Next steps
 
-<Accordion title='Send notification using Google Sheets'>
-  You can also configure your one-time notifications using google sheets. Refer step-by-step guide to [configure workflows using google sheets here](/docs/trigger-workflow#triggering-workflow-using-google-sheets).
-
-</Accordion>
-</AccordionGroup>
-
-
-## Track or debug workflow run
-
-For each workflow run, you'll see a detailed log capturing the state and response of each workflow step as they're sent. You can refer to [error guides](/docs/error-guides) to understand the errors and see how to resolve them.
-
-<Frame>
-  <img src="/images/docs/c43f4ce-image.png" />
-</Frame>
-
-## Analyze notification performance
-
-SuprSend provides comprehensive analytics to track the performance of your notifications. You can track delivery, seen, and clicks across all channels in a single graph, identify the best-performing channel, and see how users interact with the notification. You can also retrieve the notification data in your data warehouse for internal analysis and reporting using the [S3 connector](/docs/amazon_s3).
-
-<Frame>
-  <img src="/images/docs/5049d5a-image.png" />
-</Frame>
-
-<Check>
-  **Configure SuprSend webhook in vendor dashboard to track delivery data** 👍
-
-  Ensure to include the SuprSend webhook callback URL in your vendor dashboards for WhatsApp, Short Message Service (SMS), and email. This enables tracking of delivery, seen, and click statuses for display in logs and analytics.
-
-  For real-time updates to your system, you can also add your webhook endpoint as an [outbound webhook](/docs/webhook) in SuprSend. SuprSend processes data received from your end-vendors in a standard format, eliminating the need to adapt your system for different vendor data structures.
-</Check>
-
-## Per-tenant workflow
-
-Tenants represent a segment that a user belongs to. These can include organizations, teams within an organization, subsidiary companies, or different product lines within the same business. While SuprSend doesn’t directly associate workflows with tenants, you can dynamically pass `tenant_id` in your trigger to send a notification for a tenant. This picks the properties corresponding to that tenant for custom notification content and considers per-tenant preferences when executing the workflow. [Read more about tenant workflows here](/docs/tenant-workflows).
-
-***
+<CardGroup cols={2}>
+  <Card title="Design workflow" href="/docs/design-workflow">
+    Create a workflow, add nodes and commit it.
+  </Card>
+  <Card title="Trigger workflow" href="/docs/trigger-workflow">
+    Full trigger payloads and SDK examples.
+  </Card>
+  <Card title="Function nodes" href="/docs/design-workflow#3-function-nodes">
+    Delay, batch, digest and other logic steps.
+  </Card>
+  <Card title="Cancel Workflow" href="/docs/cancel-workflow">
+    Stop runs when a later event makes them pointless.
+  </Card>
+  <Card title="Tenant workflows" href="/docs/tenant-workflows">
+    Send with each customer's branding and preferences.
+  </Card>
+  <Card title="Logs" href="/docs/logging">
+    Trace a run from request to delivered message.
+  </Card>
+</CardGroup>
