@@ -79,7 +79,10 @@ never has to guess a parameter name, a default, or which page to edit.
    all wrong or never built).
 8. **Pick the example.** Real signal → anonymised version of the customer's scenario
    (`from_real_signal: true`). Commit → the persona from `customers.md` whose use case
-   this change serves. Write the scenario concretely: entities, event name, payload.
+   this change serves. Pick one of the personas listed there, by name; never invent a
+   new one (#350: a made-up "B2C e-commerce flash sale" persona was swapped by the owner
+   for a B2B SaaS reminder). If none fits, use the closest and say why in the brief.
+   Write the scenario concretely: entities, event name, payload.
 9. **Write the test plan.** What the reviewer must run on staging to prove the doc is
    right: the exact API call or SDK method, the input, the expected result. Prose-only
    changes get an empty list.

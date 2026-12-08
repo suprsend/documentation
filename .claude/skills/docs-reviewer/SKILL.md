@@ -114,6 +114,8 @@ Read `references/learnings.md` first: these are things past reviews missed.
    - *AI:* could an agent implement it from this page alone: every param typed, every
      branch stated, request and response shown? If no → Blocker.
    - The example uses the persona's world, not generic placeholders → else Should-fix.
+     The brief's persona must be one listed in `.docs-agent/context/customers.md`; an
+     invented one (#350: "B2C e-commerce") → Should-fix, suggest the closest listed one.
 8. **Links.** Any entry in `broken-links.txt` for a changed file → Blocker.
 
 ## Output
