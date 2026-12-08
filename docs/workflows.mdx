@@ -6,9 +6,9 @@ description: "What a SuprSend workflow is, how a run executes, how it starts and
 
 A workflow is the logic that decides who gets notified, when and on which channel. It ties together [users](/docs/users), [templates](/docs/templates), [vendors](/docs/vendors) and [preferences](/docs/user-preferences). You design the steps once on the dashboard, and your code only tells SuprSend when to run them.
 
-The example on this page: say your freight platform reminds each customer's account admin about overdue invoices. The workflow `invoice-overdue-reminder` sends a first reminder by email and waits up to a day for payment. If the invoice is still unpaid, it sends a second reminder to Inbox, and by email if the Inbox message isn't seen.
+The example on this page: say your freight platform reminds each customer's account admin about overdue invoices. The workflow `invoice-overdue-reminder` sends a first reminder by email and waits up to a day for payment. If the invoice is still unpaid, it sends a second reminder through Smart Channel Routing, which tries the customer's channels one at a time and stops once they engage.
 
-<Frame caption="A payment reminder workflow: email reminder, wait for payment, then a second reminder through Smart Channel Routing.">
+<Frame caption="A similar payment reminder in the workflow editor. This one starts from an event; the invoice reminder on this page uses the workflow API.">
   <img src="/images/docs/cc80ef8-image.png" alt="Workflow editor in draft mode with a trigger, a Reminder 1 email node, a Wait for 1 day node with the condition Payment not made, and two Smart Channel Routing reminder nodes" />
 </Frame>
 
@@ -17,7 +17,7 @@ The example on this page: say your freight platform reminds each customer's acco
 Each trigger starts one run per recipient. A trigger with three recipients becomes three runs.
 
 ```mermaid
-flowchart LR
+flowchart TD
   A[Trigger arrives] --> B[One run per recipient]
   B --> C{Opted out of the<br/>preference category?}
   C -- Yes --> D[Run doesn't start]
@@ -32,12 +32,12 @@ The trigger node only starts the workflow. It never sends anything, so a workflo
 
 ## What a workflow can do: node types
 
-A workflow is built from nodes in five groups.
+A workflow is built from nodes, grouped here by what they do. In the editor's node list, delivery nodes sit under **Delivery** and everything else, including Webhook, Branch and Wait Until, sits under **Functions**.
 
 | Group | What it does | Nodes | In the invoice reminder |
 |---|---|---|---|
 | **Trigger** | Starts the workflow and holds its trigger conditions. | [Event, workflow API, or list entry/exit](/docs/design-workflow#1-trigger-node) | Workflow API trigger, with cancellation key `data.invoice_id` |
-| **Delivery** | Sends the message, using a live template. | [Single channel](/docs/delivery-single-channel) (Email, SMS, WhatsApp, Inbox, Mobile Push, Web Push, Slack, MS Teams), [Multi-channel](/docs/delivery-multi-channel), [Smart Channel Routing](/docs/smart-delivery), [Webhook](/docs/webhook) | Reminder 1 (email); Reminder 2 (Smart Channel Routing, Inbox first) |
+| **Delivery** | Sends the message, using a live template. | [Single channel](/docs/delivery-single-channel) (Email, SMS, WhatsApp, Inbox, Mobile Push, Web Push, Slack, MS Teams), [Multi-channel](/docs/delivery-multi-channel), [Smart Channel Routing](/docs/smart-delivery), [Webhook](/docs/webhook) | Reminder 1 (email); Reminder 2 (Smart Channel Routing) |
 | **Function** | Adds timing and logic. | [Delay](/docs/delay), [Batch](/docs/batch), [Digest](/docs/digest), [Time Window](/docs/time-window), [Data Transform](/docs/data-transform), [Invoke Workflow](/docs/invoke-workflow), [Cancel Workflow](/docs/cancel-workflow) | Cancel Workflow, in a separate `payment_received` workflow |
 | **Branch** | Splits the run into paths, or holds it until a condition is met. | [Branch](/docs/branch), [Wait Until](/docs/wait-until) | Wait Until: holds the run up to 1 day until payment |
 | **Data update** | Fetches or changes data during the run. | [Fetch](/docs/fetch), [Update User Profile](/docs/update-user-profile), [Add / Remove user from list](/docs/add-user-to-list), [Update Object Subscription](/docs/subscribe-to-object) | Not used |
@@ -47,7 +47,7 @@ Each workflow also has settings that apply to every run: a [preference category]
 ## How a workflow starts
 
 - **Event:** your code sends what happened, and every workflow linked to that event name runs. One workflow can listen for up to 10 events. The user for the `distinct_id` must already exist in SuprSend, otherwise SuprSend discards the event.
-- **Workflow API:** your code calls one workflow by its slug and passes the recipients and data. You don't need to create the user first.
+- **Workflow API:** your code calls one workflow by its slug and passes the recipients and data. You don't need to create the user first: pass the recipient as an object with its channels, such as `$email`, and SuprSend creates or updates the user from it. Without channels, there's nothing to send to.
 - **List entry or exit:** the workflow starts when a user joins or leaves a [list](/docs/lists).
 
 For one-off sends, you can also [trigger a workflow from Google Sheets](/docs/trigger-workflow#triggering-workflow-using-google-sheets). To pick between event and API, see [Event vs Workflow API](/docs/guides/event-vs-workflow-api).
@@ -61,7 +61,12 @@ curl --request POST \
   --header 'content-type: application/json' \
   --data '{
     "workflow": "invoice-overdue-reminder",
-    "recipients": ["usr_8f3k2m"],
+    "recipients": [
+      {
+        "distinct_id": "usr_8f3k2m",
+        "$email": ["billing-admin@example.com"]
+      }
+    ],
     "tenant_id": "freightco-eu",
     "data": {
       "invoice_id": "INV-20931",
@@ -70,6 +75,8 @@ curl --request POST \
     }
   }'
 ```
+
+SuprSend replies `202` with a `message_id` and processes the run in the background, so a wrong slug or a missing recipient shows up in [Logs](/docs/logging), not in the response.
 
 Full payload and SDK examples: [Trigger workflow](/docs/trigger-workflow).
 
@@ -95,7 +102,7 @@ A new workflow starts as a draft, and every later edit saves to a draft too. Tri
 - [Analytics](/docs/analytics) shows trends per workflow and per channel.
 - [Error guides](/docs/error-guides) explain each error and how to fix it.
 - Delivery statuses show up only after you add SuprSend's callback URL in each vendor's dashboard.
-- To get status updates in your own system, add an [outbound webhook](/docs/outbound-webhook), or export data with the [S3 connector](/docs/amazon_s3).
+- To get status updates in your own system, add an [outbound webhook](/docs/outbound-webhook), or export data with the [S3 connector](/docs/amazon_s3_v2).
 
 ## Stop runs, pause or retire a workflow
 
