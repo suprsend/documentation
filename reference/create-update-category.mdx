@@ -5,14 +5,22 @@ sidebarTitle: Create/Update Category
 ---
 
 ⚠️ This API call will **override existing categories** with whatever is passed in the request body. Recommended approach is to first fetch the current categories using [GET method](/reference/get-category), modify the response as needed, and then send it back in the request body. <br/>
+Because the request replaces everything, keep each sub-category's `category` and each section's `slug` from the GET response when you send it back, especially when you rename something. Otherwise the slug is derived again from the new name, and workflows that use the old slug stop matching. <br/>
 You can read more about preference categories [here](/docs/notification-category).
 
 <Note>
   <p>
     <strong>Note:</strong>
     Changes will only be pushed if `"validation_result":{"is_valid":true}` in the response. General reasons for validation failure are: 
-        - There are multiple categories with the same slug
         - Some subcategories have been deleted in this version, on which active workflows are configured
         - You've not passed all three categories in the request body - system, transactional, promotional
   </p>
+</Note>
+
+<Note>
+  Slug errors reject the whole request, so nothing is saved:
+  - `400` with `"message": "category_slug_invalid"` or `"section_slug_invalid"`: the slug isn't lowercase letters and digits separated by a single hyphen or underscore, or a sub-category slug is `system`, `transactional` or `promotional`.
+  - `400` with a `detail` entry such as `"root_categories[1].sections[0].categories[0].category": "must be a maximum of 128 characters in length"`: the slug is longer than 128 characters.
+  - `409` with `"message": "category_slug_conflict"`: two sub-categories end up with the same slug, whether you set it or it was derived from the name.
+  - `409` with `"message": "section_slug_conflict"`: two sections share a slug, even under different root categories.
 </Note>
