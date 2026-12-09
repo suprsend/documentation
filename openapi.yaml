@@ -22969,6 +22969,33 @@ paths:
                 "conditions": [],
                 "content": { ... }
               }'
+        - lang: cURL
+          label: Email with threading headers
+          source: |
+            curl -X POST "https://management-api.suprsend.com/v2/{workspace}/template/quote-updated/channel/email/variant/{variant_id}/" \
+              --header 'Authorization: ServiceToken <token>' \
+              --header 'Content-Type: application/json' \
+              --data '{
+                "locale": "en",
+                "tenant_id": null,
+                "conditions": [],
+                "content": {
+                  "$schema": "https://schema.suprsend.com/template/v2/channel/email_schema.json",
+                  "templating_language": "handlebars",
+                  "subject": "Quote {{quote_id}} for {{lane}}",
+                  "body": {
+                    "type": "raw",
+                    "raw": {
+                      "html": "<html><body><p>Quote <strong>{{quote_id}}</strong> for {{lane}} was updated. It expires at {{expires_at}}.</p></body></html>",
+                      "text": "Quote {{quote_id}} for {{lane}} was updated. It expires at {{expires_at}}."
+                    }
+                  },
+                  "headers": [
+                    { "name": "In-Reply-To", "value": "<quote-{{quote_id}}@mail.routewise.example>" },
+                    { "name": "References", "value": "<quote-{{quote_id}}@mail.routewise.example>" }
+                  ]
+                }
+              }'
       parameters:
         - in: path
           name: workspace
@@ -23046,6 +23073,28 @@ paths:
                 needs_vendor_approval:
                   type: boolean
                   description: "*(SMS only)* Whether this variant requires vendor (DLT) approval. Ignored for other channels: WhatsApp variants always require approval, and all other channels never do."
+            examples:
+              email_with_threading_headers:
+                summary: Email variant with In-Reply-To and References headers
+                description: "Every email about the same quote carries the same `In-Reply-To` and `References` value, so Gmail and Outlook show them in one thread. The templates in the thread also share the subject `Quote {{quote_id}} for {{lane}}`, because both clients thread emails only when both headers and the subject match. `headers` is optional and allows only `In-Reply-To` and `References`, each at most once. Values are Handlebars strings like the subject: up to 900 characters, one line, not blank."
+                value:
+                  locale: "en"
+                  tenant_id: null
+                  conditions: []
+                  content:
+                    $schema: "https://schema.suprsend.com/template/v2/channel/email_schema.json"
+                    templating_language: "handlebars"
+                    subject: "Quote {{quote_id}} for {{lane}}"
+                    body:
+                      type: "raw"
+                      raw:
+                        html: "<html><body><p>Quote <strong>{{quote_id}}</strong> for {{lane}} was updated. It expires at {{expires_at}}.</p></body></html>"
+                        text: "Quote {{quote_id}} for {{lane}} was updated. It expires at {{expires_at}}."
+                    headers:
+                      - name: "In-Reply-To"
+                        value: "<quote-{{quote_id}}@mail.routewise.example>"
+                      - name: "References"
+                        value: "<quote-{{quote_id}}@mail.routewise.example>"
       responses:
         '201':
           description: Variant created successfully. Returns the full variant including its content.
