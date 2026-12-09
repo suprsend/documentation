@@ -145,6 +145,18 @@ Most doc work is updates. This is where overwriting happens, so be strict.
 - **Change only what the source says changed.** Add the new param row, fix the wrong
   default, add the new section. Leave the rest word for word: headings (other pages link
   to their anchors), examples, screenshots, custom components, frontmatter.
+- **Fit the addition into the page's existing structure.** A new prop, method, option or
+  string takes the same form as its siblings: a line in the TypeDef or code block, the
+  next item in an existing list, a row in an existing table. Add a heading only if the
+  siblings have headings (then convert them too). When one feature touches several
+  pages, its full behaviour (steps, screenshot, styling) lives on one page; every other
+  page gets the TypeDef line plus at most a short `<Note>` that links there. Don't add a
+  table or subsection that restates an interface the page already shows, like a
+  key-to-default table under `ITranslations`. (#348: the owner turned four new
+  "Archive all" sections into one short Note, a third item in an existing list and the
+  TypeDef lines, and deleted the translation-string tables, including an older one;
+  #350: a new field got a heading its siblings didn't have; #271: a clarification became
+  one sentence in the existing Note.)
 - **Don't tidy up unrelated text in the same edit.** If you spot other problems, list
   them as suggestions under "Also noticed". Don't fix them silently.
 - **Never delete content unless a source says it is wrong or removed.** List every

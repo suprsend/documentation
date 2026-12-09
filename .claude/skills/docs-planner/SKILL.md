@@ -61,6 +61,13 @@ never has to guess a parameter name, a default, or which page to edit.
    its own sibling section, not a sentence squeezed into the other one's Note (#271: the
    owner replaced a planned "Retiring a workflow" procedure with one sentence in the
    existing disable Note and added a short "Deleting a workflow" section).
+   A new feature that spans several existing pages (an SDK prop plus its method, theme
+   and translation keys) gets one home for the full behaviour, usually the page where it
+   is styled or customised. Plan the other pages as TypeDef/code-block lines and at most a
+   short `<Note>` linking there. Don't plan a new section per page or a table that repeats
+   an interface the page already shows (#348: the brief planned "Archive all" sections on
+   four pages plus a translation-strings table; the owner kept TypeDef lines, one Note
+   and the customising page, and deleted the tables).
 7. **Verify facts.** For every claim the doc will make (param name, type, default,
    enum values, limits, error strings, version it shipped in), find the evidence in code
    or in the thread and cite it (`src/workflow.ts:88`, commit sha, or a short quote).
