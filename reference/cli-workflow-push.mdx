@@ -15,7 +15,7 @@ keywords:
 If the schema or category referenced in a workflow is not available in the target workspace, it will result in validation errors during sync.
 </Note>
 
-Upload local workflow JSON files to a workspace. Reads `<slug>/workflow.json` files from the input directory and pushes them. By default, changes are staged as drafts. Use `--commit` to also promote to live. Pass a slug as a positional argument or via `--slug` to push a single workflow, or omit to push all.
+Upload local workflow JSON files to a workspace. Reads `<slug>/workflow.json` files from the input directory, compares each one with the workspace's draft, and sends only the workflows that differ. By default, changes are staged as drafts. Use `--commit` to also promote to live. Pass a slug as a positional argument or via `--slug` to push a single workflow, or omit to push all.
 
 ## Syntax
 
@@ -32,9 +32,10 @@ suprsend workflow push [<slug>] [flags]
 | `--commit-message string` | Message describing the changes being committed | – |
 | `-d, --dir string` | Directory containing workflow subdirectories | `./suprsend/workflows` |
 | `-g, --slug string` | Workflow slug to push (omit to push all) | – |
-| `-j, --json string` | Workflow definition as a JSON object (requires `--slug`). Must be a valid workflow object | – |
-| `-n, --dry-run` | Print what would be pushed without making any changes | – |
+| `-j, --json string` | Workflow definition as a JSON object, in the shape of a pulled `workflow.json`, for example `'{"name":"Quote Expiring Reminder","tree":{"nodes":[...]}}'`. Requires a slug (positional or `--slug`). Makes no state-file check: it replaces the workspace's draft whenever it differs | – |
+| `-n, --dry-run` | Compare with the workspace and report what a real push would do, without changing anything. Reads only, so it needs a working token and an existing workspace | – |
 | `-F, --force` | Skip confirmation prompt when `--commit` is set | – |
+| `--overwrite` | Push your copy even when the workspace's version changed since the last pull or push, replacing that change | – |
 
 ## Example
 
@@ -52,8 +53,82 @@ suprsend workflow push --slug welcome-email
 suprsend workflow push --commit --commit-message "Commit message"
 
 # Push a single workflow inline via JSON
-suprsend workflow push --slug welcome-email --json '{"name":"Welcome Email","nodes":[...]}'
+suprsend workflow push --slug welcome-email --json '{"name":"Welcome Email","tree":{"nodes":[...]}}'
+
+# Preview what a push would change in production, without changing anything
+suprsend workflow push -w production --dry-run
 ```
+
+## What push sends
+
+Push compares each workflow with the workspace's draft and sends only the ones that differ. Each workflow gets one result line on stdout, followed by a summary:
+
+| Status | Meaning |
+|---|---|
+| `created` | The workflow didn't exist in the workspace. Saved as a draft. |
+| `updated` | The file differed from the draft. Saved as a draft. |
+| `unchanged` | The draft already matches the file, so nothing was sent. With `--commit`, the draft is still committed, and `unchanged` means it already matched live. |
+| `skipped` | Changed in the workspace since your last pull or push, and not changed locally. Not sent. |
+| `committed` | Pushed (when it differed) and promoted to live. Only with `--commit`. |
+| `failed` | The workflow couldn't be read or pushed. The other workflows are still pushed. |
+
+```bash
+suprsend workflow push -w staging --dir ./suprsend/workflows
+```
+
+```text
+workflow push: workspace "staging" on management-api.suprsend.com
+unchanged    workflows/deploy-failed
+updated      workflows/quote-expiring-reminder
+Done: 1 unchanged, 1 updated
+```
+
+The header names the workspace and API host, and the profile when one is in use. Add `-o json` to get one JSON object instead, for scripts:
+
+```json
+{
+   "command": "workflow push",
+   "workspace": "staging",
+   "host": "management-api.suprsend.com",
+   "dry_run": false,
+   "ok": true,
+   "counts": {
+      "unchanged": 1,
+      "updated": 1
+   },
+   "items": [
+      {
+         "resource": "workflows/deploy-failed",
+         "status": "unchanged"
+      },
+      {
+         "resource": "workflows/quote-expiring-reminder",
+         "status": "updated"
+      }
+   ]
+}
+```
+
+### Dashboard edits aren't overwritten
+
+Pull and push keep a `.suprsend-state.json` file in the workflows directory. It records what each workflow looked like at your last pull or push, per API host and workspace. Commit it to Git with the workflow files.
+
+Push uses it to tell who changed what:
+
+- **Changed only in the workspace** (for example, edited in the dashboard after your pull): the workflow is `skipped`, so your older copy doesn't overwrite the edit. With `--commit`, this is an error (code `api-conflict`), so nobody's draft goes live unseen.
+- **Changed in the workspace and locally:** the workflow fails as a conflict (code `api-conflict`) and nothing is sent for it.
+- **No record for that workspace** (a first push, or files pulled from another workspace): push sends every workflow that differs from the draft.
+
+To resolve a skip or a conflict, copy your edit, pull the workflow again, and reapply it. Or pass `--overwrite` to push your copy and replace the workspace's change.
+
+A pull takes the live version by default, while push compares with the draft. If the draft already differed from live when you pulled, it's someone's pending work: push reports the workflow `unchanged` with a note, never sends or commits it, and fails as a conflict if you edit the file. Pull with `--mode draft` to work on the draft, or pass `--overwrite` to replace it.
+
+### Other rules
+
+- **`is_enabled`:** an `is_enabled` in the file applies on push, without `--commit`. If the file has no `is_enabled`, push keeps the workspace's value. A new workflow starts enabled.
+- **Missing `workflow.json`:** a subdirectory without one is reported `failed`, and the other workflows are still pushed.
+- **Dot files:** files and folders whose names start with a dot, such as `.suprsend-state.json` or `.DS_Store`, are never read as workflows.
+- **Dry run:** `--dry-run` makes the same reads and decisions as a real push and sends nothing. It reports `would-create`, `would-update`, `unchanged`, `skipped`, or `failed` for a conflict. With `--commit`, a workflow with nothing to send is `would-commit` when its draft differs from live. A dry run records nothing in `.suprsend-state.json`, and the workspace doesn't validate anything, so an invalid workflow is only caught by the real push.
 
 ---
 
