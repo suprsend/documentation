@@ -239,7 +239,8 @@ straight to their case:
 
 Each example uses a real persona scenario (see below), is complete (no `...` in required
 positions), and has been checked: run on staging, or validated against the JSON schema.
-If you can't check an example, mark it ` norun` and say why in Gaps. Use `<CodeGroup>` for
+If you can't check an example, mark it as "Samples that can't run" (below) says and
+explain why in Gaps. Use `<CodeGroup>` for
 the same example in cURL / Node / Python, and `<Tabs>` or accordions to keep a long list
 of variants scannable.
 
@@ -315,7 +316,16 @@ values. In the pipeline, use the brief's `use_case`.
   the house placeholders: SDK samples `"_workspace_key_"`, `"_workspace_secret_"`; REST samples `Bearer __YOUR_API_KEY__`; management API `ServiceToken <SERVICE_TOKEN>`. In the pipeline,
   IDs that must already exist (user, workflow slug, tenant) use the staging fixtures in
   `.docs-agent/config.yml → reviewer.staging` so the tester can run them. Persona values
-  go in the payload. Mark snippets that can't run with ` norun` in the fence info string.
+  go in the payload.
+- **Samples that can't run:** Mintlify shows any word after the fence language as the
+  code block's title, so ```` ```bash norun ```` shows a "norun" label on the page (#345).
+  - Shell commands that can't run (CLI commands that need a login, a second workspace,
+    and so on): use ```` ```shellscript ````. It's highlighted like bash, and the snippet
+    runner doesn't run it.
+  - ```` ```json ```` blocks are never run, so never add `norun` to them.
+  - JS/TS/Python: make the sample runnable. If you can't, add ` norun` only after a real
+    title (```` ```typescript Mark all as read norun ````) and list it in Gaps, because
+    the word still shows in the title.
 
 Bad: `workflow: "order_placed", data: { foo: "bar" }`
 Good: `workflow: "quote-expiring-reminder", data: { quote_id: "QT-20931", lane: "Rotterdam → Hamburg", expires_in_hours: 2 }`

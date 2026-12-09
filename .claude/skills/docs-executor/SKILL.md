@@ -49,7 +49,8 @@ brief; human comments on the issue override it (they often answer open questions
    - Every code sample must run as-is against staging with only the documented
      house placeholders swapped (SDK samples `"_workspace_key_"`, `"_workspace_secret_"`; REST samples `Bearer __YOUR_API_KEY__`; management API `ServiceToken <SERVICE_TOKEN>`). Use the fixture IDs from `config.yml → reviewer.staging`
      where an ID must already exist (user, workflow slug, tenant). Mark samples that
-     cannot run (pseudo-code, partial snippets) with ` norun` in the fence info string.
+     cannot run (pseudo-code, partial snippets) as `suprsend-docs-writer` → "Samples that
+     can't run" says. A bare ` norun` shows up on the page as the block's title (#345).
    - Show the real response for API samples in a ```json block right after the request.
    - New page → add it to `docs.json` nav in the right group.
    - `changelog: true` → add an entry using the changelog template.
