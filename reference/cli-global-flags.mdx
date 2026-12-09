@@ -18,10 +18,13 @@ keywords:
 | `-h, --help` | – | – |
 | `--no-color` | Disabled | `NO_COLOR` |
 | `-o, --output string` | `pretty` | – |
+| `--profile name` | The config file's active profile | `SUPRSEND_PROFILE` |
 | `-q, --quiet` | Disabled | – |
-| `-s, --service-token string` | – | `SUPRSEND_SERVICE_TOKEN` |
+| `-s, --service-token string` | `SUPRSEND_SERVICE_TOKEN`, else the profile's token | `SUPRSEND_SERVICE_TOKEN` |
 | `-v, --verbosity string` | `info` | – |
-| `-w, --workspace string` | `staging` | – |
+| `-w, --workspace string` | `SUPRSEND_WORKSPACE`, else the profile's workspace, else `staging` | `SUPRSEND_WORKSPACE` |
+
+Run `suprsend --version` to print the CLI version.
 
 ## Syntax and Example Usage
 
@@ -69,10 +72,45 @@ suprsend workflow list --output yaml
 suprsend workflow list --output json | jq '.[].name'
 ```
 
+`push`, `pull`, `commit`, `enable`, `disable`, `sync` and `generate-types` always print their result on stdout, even when it's piped: a header naming the workspace, host and profile, one line per item, and a summary. With `-o json`, they print one JSON object instead, with `command`, `workspace`, `host`, `profile`, `dry_run`, `ok`, `counts`, `items` and `warnings`. Each item has a `resource`, a `status`, and a `detail` or `error` when there is one.
+
+| Status | Meaning |
+|---|---|
+| `created`, `updated` | Saved as a draft. Push compares each item with the workspace's draft and sends only what differs. |
+| `pushed` | Saved by `sync`, which doesn't compare. |
+| `committed` | Live. |
+| `unchanged` | Nothing differed from the workspace's draft, so nothing was sent. With a commit, the draft already matched live. |
+| `skipped` | Not sent. The detail says why, for example changed in the workspace since the last pull or push. |
+| `pulled` | Written to a local file. |
+| `enabled`, `disabled` | Workflow enabled state changed. |
+| `generated` | Written by `generate-types`. |
+| `would-create`, `would-update`, `would-commit`, `would-enable`, `would-disable` | Dry run. |
+| `failed` | The item failed. The error says why. |
+
+When `stderr` isn't a terminal, or with `-o json`, an error is one JSON object on `stderr` with `error`, `code` and `hint`. When a run over several items fails, the error lists each failed item and its reason, also as `details.failures`. For exit codes, see [CI/CD with the SuprSend CLI](/reference/cli-ci-cd#how-the-cli-behaves-in-ci).
+
+### --profile
+**string**  
+Profile to use, by name. Defaults to `SUPRSEND_PROFILE`, else the config file's active profile, so each project can pin its own profile without switching everyone's. `SUPRSEND_SERVICE_TOKEN`, `SUPRSEND_MGMNT_URL` and `SUPRSEND_BASE_URL`, when set, still override the profile's values. An unknown profile name is an error. See [Setting Up CLI Access](/docs/self-hosted/cli-profiles).
+
+```bash
+suprsend --profile byoc workflow list -w production
+
+# Pin a profile for every command in this shell
+export SUPRSEND_PROFILE=byoc
+```
+
+### --quiet, -q
+Hides info and warning lines. Results and errors are still shown.
+
+```bash
+suprsend workflow push -w staging --dir ./suprsend/workflows -q
+```
+
 ### --service-token, -s
 **string**  
-For locally overriding the authentication token. <br/>
-It is not recommended to use this flag in scripts or CI systems, since it will be visible in shell history or process listings.
+For locally overriding the authentication token. The flag takes priority over `SUPRSEND_SERVICE_TOKEN` and the profile's token. <br/>
+It is not recommended to use this flag in scripts or CI systems, since the token will be visible in shell history or process listings.
 Instead, set the environment variable `SUPRSEND_SERVICE_TOKEN`.
 
 ```bash
@@ -87,7 +125,8 @@ export SUPRSEND_SERVICE_TOKEN="your_token_here"
 **string**  
 Default - `info`.<br/>
 Log level (in increasing order of severity): `debug < info < warn < error < fatal < panic`. Each level includes logs from all levels below it. <br/>
-Use higher levels like `warn` or `error` in scripts for cleaner logs, and `debug` during troubleshooting to see detailed request and response information.
+Use higher levels like `warn` or `error` in scripts for cleaner logs, and `debug` during troubleshooting to see detailed request and response information.<br/>
+When `stderr` isn't a terminal, or with `-o json`, log lines are dropped unless you pass this flag. Warnings still appear in the result.
 
 ```bash
 suprsend workflow list --verbosity debug
@@ -99,9 +138,25 @@ export DEBUG=true
 
 ### --workspace, -w
 **string**  
-Target workspace for commands. Defaults to `staging`.
+Target workspace for commands. Defaults to `SUPRSEND_WORKSPACE`, else the profile's workspace, else `staging`. The value must be a workspace slug, such as `staging` or `production`.
 
 ```bash
 suprsend --workspace production workflow list
 suprsend -w production workflow list
 ```
+
+## Which workspace, profile and token a command uses
+
+| Setting | Resolution order |
+|---|---|
+| Workspace | `-w` → `SUPRSEND_WORKSPACE` → the profile's `workspace` → `staging` |
+| Profile | `--profile` → `SUPRSEND_PROFILE` → the config file's active profile |
+| Service token | `--service-token` → `SUPRSEND_SERVICE_TOKEN` → the profile's token |
+
+Commands that write (`push`, `commit`, `enable`, `disable`) check that the workspace exists before writing. A typo fails with `unknown workspace` and a did-you-mean hint, with exit code `4`. When no workspace is set and they fall back to `staging`, they warn. Set `SUPRSEND_REQUIRE_WORKSPACE=1` to make that fallback an error (exit code `64`), and to make `sync` require `--from` and `--to`:
+
+```bash
+export SUPRSEND_REQUIRE_WORKSPACE=1
+```
+
+To see what a command will use, run [`suprsend whoami`](/reference/cli-authentication#check-what-the-cli-will-use).
