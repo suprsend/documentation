@@ -115,9 +115,11 @@ Pull and push keep a `.suprsend-state.json` file in the workflows directory. It 
 
 Push uses it to tell who changed what:
 
-- **Changed only in the workspace** (for example, edited in the dashboard after your pull): the workflow is `skipped`, so your older copy doesn't overwrite the edit. With `--commit`, this is an error (code `api-conflict`), so nobody's draft goes live unseen.
-- **Changed in the workspace and locally:** the workflow fails as a conflict (code `api-conflict`) and nothing is sent for it.
+- **Changed only in the workspace** (for example, edited in the dashboard after your pull): the workflow is `skipped`, so your older copy doesn't overwrite the edit. With `--commit`, this is an error, so nobody's draft goes live unseen.
+- **Changed in the workspace and locally:** the workflow fails as a conflict and nothing is sent for it.
 - **No record for that workspace** (a first push, or files pulled from another workspace): push sends every workflow that differs from the draft.
+
+When you push one workflow, these errors have the code `api-conflict`. When you push all workflows, the error lists each failed workflow and its reason in `details.failures`.
 
 To resolve a skip or a conflict, copy your edit, pull the workflow again, and reapply it. Or pass `--overwrite` to push your copy and replace the workspace's change.
 
@@ -129,6 +131,8 @@ A pull takes the live version by default, while push compares with the draft. If
 - **Missing `workflow.json`:** a subdirectory without one is reported `failed`, and the other workflows are still pushed.
 - **Dot files:** files and folders whose names start with a dot, such as `.suprsend-state.json` or `.DS_Store`, are never read as workflows.
 - **Dry run:** `--dry-run` makes the same reads and decisions as a real push and sends nothing. It reports `would-create`, `would-update`, `unchanged`, `skipped`, or `failed` for a conflict. With `--commit`, a workflow with nothing to send is `would-commit` when its draft differs from live. A dry run records nothing in `.suprsend-state.json`, and the workspace doesn't validate anything, so an invalid workflow is only caught by the real push.
+- **Order:** the order of a node's `channels`, `mandatory_channels` and `user_selection`, and of `trigger_events`, is ignored when comparing. A reordered `routing_channels_sequence` counts as a change.
+- **Smart routing (known API problem):** push doesn't save a smart routing node's `routing_basis` and `routing_channels_sequence`. The node is stored with `routing_basis: cost_low_to_high`, and no error is reported. After pushing such a workflow, check it with `suprsend workflow get <slug> --mode draft`.
 
 ---
 
