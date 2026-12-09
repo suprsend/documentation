@@ -8,6 +8,10 @@ Upload local preference categories and translations to a workspace. Reads `categ
 
 Pass `--commit` to also promote the changes to live after pushing, or commit later using the [`category commit`](/reference/cli-category-commit) command to make them live.
 
+<Warning>
+  A push **replaces the whole draft tree**; it doesn't merge. Any category in the workspace that is missing from `categories.json` is removed from the draft, and with `--commit` from live. Start from a fresh [`category pull`](/reference/cli-category-pull) and edit that file. The result line names the removed categories (`removed from the draft, not in the file: ...`), and `--dry-run` names the ones a real push would remove.
+</Warning>
+
 ## Syntax
 
 ```bash
@@ -23,7 +27,7 @@ suprsend category push [flags]
 | `--commit-message string`     | Message describing the changes being committed       | –                    |
 | `-d, --dir string`            | Directory containing category files                  | `./suprsend/preference_categories/` |
 | `-j, --json string`           | Categories (and optional translations) as a JSON object | –                 |
-| `-n, --dry-run`               | Print what would be pushed without making any changes | –                   |
+| `-n, --dry-run`               | Compare with the workspace and report what a real push would do, including the categories it would remove, without changing anything. Reads only | – |
 | `-F, --force`                 | Skip confirmation prompt when `--commit` is set      | –                    |
 
 ## Example
@@ -49,6 +53,16 @@ suprsend category push --json '{"categories":{"root_categories":[...]},"translat
 ```
 
 ---
+
+## What push sends
+
+Push compares `categories.json` with the workspace's draft and sends it only when it differs. Strings are trimmed before comparing, as the service does. The result lists each translation locale, then `preference_categories` as `created`, `updated`, `unchanged`, `committed` or `failed`, followed by a summary. Add `-o json` to get one JSON object instead.
+
+- **Draft changed during the push:** push sends the hash of the draft it compared with. If the draft changed in the workspace in between, the push fails with `api-conflict` and nothing is saved. Run it again.
+- **With `--commit`:** the push and the commit happen in one step on the server. A tree that already matches live is `unchanged`. If the service refuses the commit, for example because a removed category is still used by an active workflow, the error code is `api-validation-failed`, the command exits with `1`, and the draft is left as it was.
+- **Pending drafts:** if the file matches live while the draft has other changes, `preference_categories` is `unchanged` and the draft is left alone, not committed, even with `--commit`.
+- **No retries:** a category push is sent once. If its connection drops, the error says the push status is unknown. Run the same command again; it reports `unchanged` if the push was saved.
+- **Section slugs:** each section's `slug` in `categories.json` is sent back, so renaming a section keeps its slug and its translations.
 
 ### Frequently Asked Questions
 
