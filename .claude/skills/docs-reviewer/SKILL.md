@@ -68,6 +68,16 @@ Read `references/learnings.md` first: these are things past reviews missed.
    Private repos not reachable in this session → say so explicitly in the finding
    rather than guessing from docs alone.
 
+   **Third-party platform claims** (browser/OS support, how Gmail or Outlook thread or
+   render email, what Slack or a vendor accepts) can't be checked in our code. Check them
+   against the platform's current docs and cite the URL. When the page promises an
+   outcome that depends on the platform, also look up everything else the platform needs
+   for that outcome, and flag a missing condition as Should-fix. "Not run, no inbox" or
+   "not in the diff" doesn't settle it. (#350: a wrong browser-support table passed the
+   full-page audit. #346: the page said matching `In-Reply-To`/`References` headers
+   thread emails, but Gmail and Outlook also need the same subject. The owner added it
+   in four places.)
+
    **Order of truth: code > PRD/brief > existing docs.** When any two of these
    disagree, treat the current state of the authoritative source code as the final
    answer. A brief fact or an existing doc paragraph that doesn't match the code is a
