@@ -10,7 +10,101 @@ The SuprSend CLI Changelog provides a comprehensive record of all CLI releases, 
 
 <AccordionGroup>
 
-  <Accordion title="v1.1.0 - Latest" icon="rocket" iconType="solid">
+  <Accordion title="v1.2.0 - Latest" icon="rocket" iconType="solid">
+    <div className="mb-4">
+      <p><strong>Repository:</strong> <a href="https://github.com/suprsend/cli">suprsend/cli</a></p>
+      <p><strong>Release Date:</strong> December 1, 2026</p>
+      <p><strong>Release:</strong> <a href="https://github.com/suprsend/cli/releases/tag/1.2.0">v1.2.0</a></p>
+    </div>
+
+    <div className="space-y-6">
+      <div className="flex">
+        <div className="w-1 bg-orange-500 mr-3 flex-shrink-0"></div>
+        <div className="flex-1">
+          <div className="flex items-center justify-between mb-1">
+            <h4 className="text-lg font-semibold">
+              <a href="https://github.com/suprsend/cli/releases/tag/1.2.0" className="text-blue-600 hover:underline">v1.2.0</a>
+            </h4>
+            <span className="text-sm text-gray-500">Dec 1, 2026</span>
+          </div>
+          <div className="text-sm space-y-2">
+
+            <div>
+              <p>Makes the CLI safe to run from CI and coding agents: push sends only what changed and won't overwrite a dashboard edit with a stale copy, every command prints a result you can parse, and you can check which workspace a command will write to before it runs. This release has breaking changes. Read the upgrade steps before you update a pipeline or script. (#85, #88)</p>
+            </div>
+
+            <div>
+              <p><strong>Upgrading from 1.1.x</strong></p>
+              <p className="ml-4">Check each item that applies to your scripts and pipelines:</p>
+              <ul className="ml-4 mt-1 space-y-1">
+                <li><strong>Scripts that read push results.</strong> Push now reports each item as <code>created</code>, <code>updated</code>, <code>unchanged</code>, <code>skipped</code>, <code>committed</code> or <code>failed</code>, not <code>pushed</code>. Results go to stdout, even when piped. Accept the new statuses, or parse <code>-o json</code> (one object with <code>ok</code>, <code>counts</code> and <code>items</code>). <a href="/reference/cli-sync"><code>sync</code></a> reports <code>committed</code>, <code>unchanged</code>, and <code>pushed</code> for events and translations.</li>
+                <li><strong>CI that used <code>-F</code> to commit only valid template variants.</strong> On <a href="/reference/cli-template-push"><code>template push</code></a> and <a href="/reference/cli-template-commit"><code>template commit</code></a>, <code>-F</code> now only skips the confirmation prompt, so one invalid variant fails the commit. Replace <code>-F</code> with <code>--skip-invalid</code>.</li>
+                <li><strong>Workflow and template folders in Git.</strong> Run <a href="/reference/cli-workflow-pull"><code>workflow pull</code></a> and <a href="/reference/cli-template-pull"><code>template pull</code></a> once, and commit the <code>.suprsend-state.json</code> they write with your files. Until then, push has no record to compare with and sends every item that differs from the workspace's draft.</li>
+                <li><strong>Pull-request checks that ran <code>push --dry-run</code> with a placeholder token.</strong> A push dry run now reads the workspace to compare, so it needs a working token and an existing workspace. Give the job a real token, or drop the check.</li>
+                <li><strong>Scripts that set both <code>--service-token</code> and <code>SUPRSEND_SERVICE_TOKEN</code>.</strong> The flag now wins over the environment variable. Remove whichever one you don't mean to use.</li>
+                <li><strong>Scripts that relied on <code>list</code> returning 20 items.</strong> List commands now return every item. Pass <code>--limit 20</code> to keep the old page size.</li>
+                <li><strong>Scripts that check exit code <code>2</code> for a rejected commit.</strong> A definition the API rejects on commit now exits with <code>1</code> and the code <code>api-validation-failed</code>. Exit code <code>2</code> is only for checks the CLI runs before calling the API. See the <a href="/reference/cli-ci-cd#how-the-cli-behaves-in-ci">exit codes</a>.</li>
+                <li><strong>Type checks that run <code>generate-types</code>.</strong> <a href="/reference/cli-schema-generate-types"><code>generate-types</code></a> now exits non-zero when generation fails; it used to exit with <code>0</code>. Plain <code>typescript</code> output now types <code>date-time</code>, <code>date</code> and <code>time</code> fields as <code>string</code>, so regenerate your types and update code that expected <code>Date</code>.</li>
+                <li><strong>MCP clients that run <code>suprsend start-mcp-server</code>.</strong> The command is removed. Switch to the hosted server at <code>https://mcp.suprsend.com/mcp</code> (see the <a href="/reference/mcp-overview">MCP overview</a>), or stay on CLI 1.1.1 if you need service-token sign-in or a self-hosted (BYOC) install.</li>
+                <li><strong>Categories files.</strong> Run <a href="/reference/cli-category-pull"><code>category pull</code></a> again so <code>categories.json</code> carries each section's <code>slug</code>.</li>
+              </ul>
+              <p className="ml-4 mt-2">Pin the version in CI with <code>npx --yes suprsend@1.2.0</code>, or <code>suprsend@1.1.1</code> to stay on the old behaviour while you update.</p>
+            </div>
+
+            <div>
+              <p><strong>Breaking and behaviour changes</strong></p>
+              <ul className="ml-4 space-y-1">
+                <li>Every push compares each item with the workspace's draft and sends only what differs. With <code>--commit</code>, an unchanged item is still committed. <a href="/reference/cli-sync"><code>sync</code></a> still sends everything.</li>
+                <li><a href="/reference/cli-workflow-push"><code>workflow push</code></a> and <a href="/reference/cli-template-push"><code>template push</code></a> skip an item changed only in the workspace since your last pull or push, instead of overwriting it with your older copy (an error with <code>--commit</code>), and fail with <code>api-conflict</code> when it changed on both sides. Templates are compared per part: fields, each variant, mock data and variant order.</li>
+                <li>A draft that already differed from live when you pulled is left alone by push: reported <code>unchanged</code> with a note, and never committed, until you pull with <code>--mode draft</code> or pass <code>--overwrite</code>.</li>
+                <li><code>template push --commit</code> fails when the workspace's draft has a variant that isn't in your files and isn't live, because the commit would publish it.</li>
+                <li>A template <code>@&lt;file&gt;</code> body reference whose file is missing fails that template. It used to push the literal string as the body.</li>
+                <li><code>push --dry-run</code> and <code>sync --dry-run</code> compare with the workspace and report <code>would-create</code>, <code>would-update</code>, <code>would-commit</code> or <code>unchanged</code>. <code>sync --dry-run</code> no longer overwrites your local files. The <code>would-push</code> status is gone (#88).</li>
+                <li><code>-q</code> hides info and warning lines only. Results and errors are always shown.</li>
+                <li>A workflow file without <code>is_enabled</code> keeps the workspace's value on push. It used to enable a disabled workflow.</li>
+                <li><a href="/reference/cli-schema-pull"><code>schema pull</code></a> writes <code>is_enabled</code> to <code>schema.json</code>. A file without it keeps the stored value, and <a href="/reference/cli-sync"><code>sync</code></a> copies the source's enabled state.</li>
+                <li><a href="/reference/cli-event-pull"><code>event pull</code></a>, <a href="/reference/cli-event-push"><code>event push</code></a> and <a href="/reference/cli-sync"><code>sync</code></a> include events that aren't linked to a schema.</li>
+                <li><a href="/reference/cli-template-pull"><code>template pull --mode live</code></a> writes the live version's mock data. It used to write the draft's.</li>
+                <li><a href="/reference/cli-translation-push"><code>translation push --commit</code></a> skips the commit when a file of the push failed, since the commit publishes every draft translation in the workspace.</li>
+                <li><a href="/reference/cli-category-push"><code>category push</code></a> and <a href="/reference/cli-sync"><code>sync</code></a> name the categories they remove. A category push fails with <code>api-conflict</code>, and saves nothing, if the draft changed while it ran.</li>
+                <li>Commands that write check that the workspace exists first, and warn when they fall back to <code>staging</code>. A <code>-w</code> typo fails with <code>unknown workspace</code> and exit code <code>4</code>.</li>
+                <li><code>profile</code> commands print their result on stdout. The config file is written with mode <code>0600</code>.</li>
+              </ul>
+            </div>
+
+            <div>
+              <p><strong>New</strong></p>
+              <ul className="ml-4 space-y-1">
+                <li><a href="/reference/cli-authentication#check-what-the-cli-will-use"><code>suprsend whoami [--check]</code></a> shows the profile, API host and workspace commands will use, and where each came from. The token is never printed.</li>
+                <li><a href="/reference/cli-global-flags"><code>--profile</code></a> and <code>SUPRSEND_PROFILE</code> pick a profile per command or project. <a href="/docs/self-hosted/cli-profiles">Profiles</a> can store a default workspace (<code>profile add --workspace</code>).</li>
+                <li><code>SUPRSEND_REQUIRE_WORKSPACE=1</code> makes a missing workspace an error for writes, and makes <code>sync</code> require <code>--from</code> and <code>--to</code>.</li>
+                <li><code>suprsend --version</code>.</li>
+                <li><code>--overwrite</code> on <a href="/reference/cli-workflow-push"><code>workflow push</code></a> and <a href="/reference/cli-template-push"><code>template push</code></a>, and <code>--skip-invalid</code> on <a href="/reference/cli-template-push"><code>template push</code></a> and <a href="/reference/cli-template-commit"><code>template commit</code></a>.</li>
+                <li>Every push, pull, commit, enable, disable, sync and generate-types run prints a header, one line per item and a summary, or one JSON object with <code>-o json</code>.</li>
+                <li>Dropped connections and 429, 502, 503 and 504 answers are retried twice. A category push is sent once.</li>
+                <li><a href="/reference/cli-category-list"><code>category list</code></a> shows each category's slug.</li>
+              </ul>
+            </div>
+
+            <div>
+              <p><strong>Fixes</strong></p>
+              <ul className="ml-4 space-y-1">
+                <li><a href="/reference/cli-template-push"><code>template push</code></a> sends <code>name</code>, <code>description</code> and <code>tags</code> from <code>template.json</code>. A missing <code>enabled_channels</code> no longer clears the draft's channels.</li>
+                <li><a href="/reference/cli-template-get"><code>template get</code></a> returns the real description and tags.</li>
+                <li>Section slugs round-trip through <code>categories.json</code>, so renaming a section keeps its translations.</li>
+                <li>Pushing a template translation file that was deleted in the draft sends it again, so a later commit doesn't publish the deletion.</li>
+                <li>Removing an event's schema link in <code>event.json</code> removes it in the workspace.</li>
+                <li>An invalid-token error names the API host and where the host and token came from.</li>
+              </ul>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+  </Accordion>
+
+  <Accordion title="v1.1.0" icon="code" iconType="solid">
     <div className="mb-4">
       <p><strong>Repository:</strong> <a href="https://github.com/suprsend/cli">suprsend/cli</a></p>
       <p><strong>Release Date:</strong> October 13, 2026</p>
