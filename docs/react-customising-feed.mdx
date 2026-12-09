@@ -152,25 +152,48 @@ This element shows the number of unseen notifications on Bell. You can customise
 
 ## Custom header component
 
-You can customize the header in two ways:
+You can customize the header in three ways:
 
 1. **Replace the right side component**: You can add custom component on right side of Header, this will replace `Mark all as read` text and add any JSX you pass as component in that place. You can even add custom icons like setting or preferences in that JSX and navigate user to that pages.
 
 2. **Style the header text**: You can change the font style, color, and other CSS properties of the header text using the `header` theme property. See [Customising CSS styles](#customising-css-styles) section below for details.
 
+3. **Add an Archive all action**: From `@suprsend/react` 1.6.0, `headerRightComponent` also gets `archiveAll`, which archives all of the user's notifications in the current tenant, across all tabs. It archives right away, with no confirmation, and archiving can't be reversed from the Inbox, so add your own confirmation step (see the example below). To keep the built-in button and its confirmation banner instead, don't pass `headerRightComponent` and use [`showArchiveAll`](/docs/react-in-app-feed).
+
 <CodeGroup>
   ```javascript Inbox
   <Inbox
-    headerRightComponent={({ markAllRead: ()=>void, closeInboxPopover: ()=>void }) => <p onClick={markAllRead}>Custom Mark All as Read</p>} 
+    headerRightComponent={({ markAllRead: ()=>void, archiveAll: ()=>void, closeInboxPopover: ()=>void }) => <p onClick={markAllRead}>Custom Mark All as Read</p>} 
   />
   ```
 
   ```
   <NotificationFeed
-    headerRightComponent={({ markAllRead: ()=>void, closeInboxPopover: ()=>void }) => <p onClick={markAllRead}>Custom Mark All as Read</p>} 
+    headerRightComponent={({ markAllRead: ()=>void, archiveAll: ()=>void, closeInboxPopover: ()=>void }) => <p onClick={markAllRead}>Custom Mark All as Read</p>} 
   />
   ```
 </CodeGroup>
+
+Example with **Archive all** and a confirmation step:
+
+```jsx
+<Inbox
+  headerRightComponent={({ markAllRead, archiveAll }) => (
+    <div style={{ display: 'flex', gap: 12 }}>
+      <button onClick={markAllRead}>Mark all as read</button>
+      <button
+        onClick={() => {
+          if (window.confirm("Archive all notifications? This can't be reversed.")) {
+            archiveAll();
+          }
+        }}
+      >
+        Archive all
+      </button>
+    </div>
+  )}
+/>
+```
 
 ## Custom notification card component
 
@@ -304,12 +327,22 @@ If you don't want to replace existing components, you have an option to change s
     notification?: INotificationCardTheme;
     connectionDot?: IConnectionDotThemeProps; // Only rendered when reachability is enabled
     connectionBanner?: IConnectionBannerTheme; // Only rendered when reachability is enabled
+    archiveAllConfirm?: IArchiveAllConfirmTheme; // Only rendered when showArchiveAll is true
   }
 
   interface IHeaderTheme {
     container?: React.CSSProperties;
     headerText?: React.CSSProperties; // Use this to customize the header title font style, color, size, etc.
     markAllReadText?: React.CSSProperties; // Use this to customize the "Mark all as read" text font style, color, size, etc.
+    archiveAllText?: React.CSSProperties; // "Archive all" button in the header
+  }
+
+  interface IArchiveAllConfirmTheme {
+    container?: React.CSSProperties; // Banner below the header
+    icon?: IconThemeProps; // Archive icon, shown while confirming
+    text?: React.CSSProperties; // Confirmation and "Archiving in progress" text
+    cancelText?: React.CSSProperties; // "Cancel" action
+    confirmText?: React.CSSProperties; // "Archive all" action in the banner
   }
 
   interface IConnectionDotThemeProps {
@@ -437,6 +470,7 @@ If you don't want to replace existing components, you have an option to change s
       },
       headerText: { color: darkColors.primaryText },
       markAllReadText: { color: darkColors.primary },
+      archiveAllText: { color: darkColors.primary },
     },
     tabs: {
       color: darkColors.primaryText,
@@ -477,6 +511,13 @@ If you don't want to replace existing components, you have an option to change s
         spinnerTrackColor: 'rgba(148, 163, 184, 0.35)',
         text: { color: '#CBD5E1' },
       },
+    },
+    archiveAllConfirm: {
+      container: { backgroundColor: 'rgba(148, 163, 184, 0.14)' },
+      icon: { color: '#CBD5E1' },
+      text: { color: '#CBD5E1' },
+      cancelText: { color: '#CBD5E1' },
+      confirmText: { color: darkColors.primary },
     },
     notificationsContainer: {
       container: {
@@ -581,6 +622,40 @@ To style them with plain CSS instead, target these class names:
 | `ss-feed-connection-banner-refresh-action` | **Refresh the page** action                 |
 | `ss-feed-connection-banner-action`         | **Report an issue** action                  |
 | `ss-feed-connection-banner-report-result`  | "Issue reported" or rate-limit message      |
+
+## Archive all button and banner
+
+Use `header.archiveAllText` to style the **Archive all** button, and `archiveAllConfirm` to style the banner that asks the user to confirm. Both show only when you pass [`showArchiveAll`](/docs/react-in-app-feed) on `Inbox` or `NotificationFeed`.
+
+<Frame caption="Archive all asks the user to confirm before archiving">
+  <img src="/images/docs/inbox-archive-all-confirm.png" alt="Inbox header with Archive all and Mark all as read, and a confirmation banner below it: Are you sure you want to archive all notifications? This can't be reversed. with Cancel and Archive all links" />
+</Frame>
+
+```jsx
+<Inbox
+  showArchiveAll
+  theme={{
+    header: { archiveAllText: { color: '#6D28D9' } },
+    archiveAllConfirm: {
+      container: { backgroundColor: '#F3E8FF' },
+      text: { color: '#4C1D95' },
+      confirmText: { color: '#6D28D9', fontWeight: 600 },
+    },
+  }}
+/>
+```
+
+To style them with plain CSS instead, target these class names:
+
+| Class name                              | Element                                         |
+| --------------------------------------- | ----------------------------------------------- |
+| `ss-feed-header-actions`                | Wrapper around **Archive all** and **Mark all as read** |
+| `ss-feed-archive-all-button`            | **Archive all** button in the header            |
+| `ss-feed-archive-all-confirm`           | Banner                                          |
+| `ss-feed-archive-all-confirm-text`      | Banner message                                  |
+| `ss-feed-archive-all-confirm-actions`   | Row of banner actions                           |
+| `ss-feed-archive-all-confirm-cancel`    | **Cancel** action                               |
+| `ss-feed-archive-all-confirm-action`    | **Archive all** action in the banner            |
 
 ## Frequently Asked Questions
 
