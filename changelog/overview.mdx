@@ -5,26 +5,52 @@ mode: "wide"
 ---
 
 <Update label="1 December 2026" tags={["CLI", "AI"]}>
-  ## Make the CLI agent-ready: pushes that don't overwrite dashboard edits
+  ## SuprSend CLI 1.2.0: built for coding agents
 
-  A teammate fixes a typo in a production email from the dashboard. Later, a release job or a coding agent pushes the repo's older copy of that template, and the fix is gone. With SuprSend CLI 1.2.0, push compares every item with the workspace first, sends only what changed, and skips anything edited in the workspace since your last pull, saying why:
+  Most people running the SuprSend CLI aren't typing commands themselves anymore. Claude Code, Cursor or Codex runs it for them. An agent only knows what the CLI tells it, so a silent overwrite, a list cut off at 20 items, or "pushed" printed for every file leads it to the wrong answer. 1.2.0 fixes that. We tested it by having coding agents do real developer and CI/CD tasks with the CLI, then fixed everything that tripped them up.
 
-  ```text
-  template push: workspace "production" on management-api.suprsend.com
-  updated      templates/invite-accepted (email/default)
-  skipped      templates/quote-expiring-reminder (skipped, changed in the workspace since the last pull or push and not locally: email/default (pull to update the files, or pass --overwrite))
-  Done: 1 updated, 1 skipped
+  ### Know exactly what changed
+
+  - **Clear status for every item** → Each push now reports every template, workflow, event and category as `created`, `updated`, `unchanged` or `skipped`, with totals in the summary. Commits are reported separately. CI logs and agents can tell what actually changed.
+  - **No more silent overwrites** → If someone edits a template or workflow in the dashboard after your last pull, push skips your older copy and says why, instead of replacing their work. If it changed on both sides, push fails with `api-conflict` and exit code `1`. Commit the `.suprsend-state.json` that pull writes so push can tell, and pass `--overwrite` when you do mean to replace it.
+  - **Dry runs that preview** → `push --dry-run` and `sync --dry-run` compare with the workspace and report what a real run would create, update or commit.
+  - **Lists return everything** → `workspace list`, `template list`, `workflow list` and the other list commands return every item, not just the first 20.
+
+  ### Output agents can read
+
+  - **Clean output when piped** → Results print to stdout even when there's no terminal. `-o json` returns one JSON document with `ok`, `counts` and `items`, and nothing else on stdout. Errors with `-o json` come back as a single JSON error on stderr.
+  - **Exit codes that match the docs** → Every command now exits with the codes listed in the [exit-code table](/reference/cli-ci-cd#how-the-cli-behaves-in-ci), so scripts and agents can branch on them.
+  - **Errors that say what to do next** → A mistyped workspace fails before any write and suggests the closest match. "Invalid service token" names the host and where the token came from.
+  - **`-q` keeps the result** → Quiet mode hides the progress noise but still prints the outcome.
+
+  ### Safer defaults for workspaces
+
+  - **`whoami`** → Shows the active profile, host, workspace and where the token came from, without ever printing the token.
+  - **`SUPRSEND_REQUIRE_WORKSPACE=1`** → Turns a write with no workspace set into an error instead of falling back to `staging`. We recommend it for CI and shared accounts.
+  - **Clear precedence** → For the workspace, `-w` wins over `SUPRSEND_WORKSPACE`, then the profile, then `staging`. For the token, `--service-token` now wins over the env var.
+  - **Per-project profiles** → Use `--profile` or `SUPRSEND_PROFILE` to pin a profile to a project. `profile add` with `--name` and `--service-token` now creates `~/.suprsend.yaml` for you (file mode `0600`), with no prompt.
+
+  ### Smaller fixes
+
+  - `category list` now includes the category slug, which workflows, preferences and translation files use.
+  - `template push` round-trips name, description and tags, and pulled `template.json` files include `$schema`.
+  - Leaving out `enabled_channels` keeps the draft's channels, and `[]` clears them.
+  - `event pull` writes every event, not only the ones linked to a schema.
+  - `--version` works as a flag.
+  - `generate-types` accepts `-w`, no longer prints debug lines, and its Python output notes that it needs pydantic. Plain TypeScript output types `date-time` fields as strings.
+  - `start-mcp-server` has been removed. Use the [hosted MCP server](/reference/mcp-overview) at `https://mcp.suprsend.com/mcp`.
+
+  This release has breaking changes for scripts that read push results or use `-F`. Read [Upgrading from 1.1.x](/reference/cli-changelog) before you update a pipeline.
+
+  ### The `suprsend-cli` skill is updated too
+
+  It now has an install section. Use `npm install -g suprsend` (pin `@1` in CI), or Homebrew on macOS. It also includes a GitHub Actions example, so agent-written CI jobs stop failing on step one.
+
+  ```shellscript
+  npm install -g suprsend@1
   ```
 
-  - **Only changes are sent** → Every push reports each item as `created`, `updated`, `unchanged` or `skipped`, so a re-run is safe and a review shows exactly what moved.
-  - **Dashboard edits survive** → Workflow and template pulls write a `.suprsend-state.json` you commit with your files. Push uses it to skip workspace-only edits and to stop on conflicts, and `--overwrite` pushes your copy when you mean to.
-  - **Know the target before writing** → `suprsend whoami --check -w production` shows the profile, host and workspace a command will use. Set `SUPRSEND_REQUIRE_WORKSPACE=1` so a missing `-w` fails instead of writing to `staging`.
-  - **Results scripts and agents can read** → Results always print on `stdout`, `-o json` gives one object with `ok`, `counts` and `items`, errors carry stable codes, and dropped connections are retried.
-  - **Dry runs that preview** → `push --dry-run` and `sync --dry-run` now compare with the workspace and report what a real run would create, update, commit or remove.
-
-  This release has breaking changes: push no longer reports `pushed`, `-F` no longer commits only valid template variants (use `--skip-invalid`), list commands return every item, and `start-mcp-server` is removed in favour of the [hosted MCP server](/reference/mcp-overview).
-
-  📘 Read [Upgrading from 1.1.x](/reference/cli-changelog) before you update a pipeline.
+  📘 [CLI overview](/reference/cli-intro) · [Installation](/reference/cli-installation) · [CLI changelog](/reference/cli-changelog)
 </Update>
 
 <Update label="26 November 2026" tags={["Preferences", "API"]}>
