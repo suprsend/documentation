@@ -1,0 +1,87 @@
+---
+title: "Migration guide"
+description: "Steps to upgrade the SuprSend CLI across releases with breaking changes: from 1.1.x to 1.2.0, and from 0.x to 1.0."
+keywords: ["CLI migration", "upgrade SuprSend CLI", "CLI breaking changes", "CLI 1.2.0", "CLI 1.0"]
+---
+
+Most CLI releases need nothing from you. The releases below change behaviour that scripts, CI jobs or local files depend on. Find the version you're on and work through each section up to the version you're moving to. For everything else in a release, see the [CLI changelog](/reference/cli-changelog).
+
+## Upgrade from 1.1.x to 1.2.0
+
+CLI 1.2.0 has breaking changes. Before you update a script or pipeline, check each item that applies:
+
+- **Scripts that read push results.** Push now reports each item as `created`, `updated`, `unchanged`, `skipped`, `committed` or `failed`, not `pushed`. Results go to `stdout`, even when piped. Accept the new statuses, or parse `-o json` (one object with `ok`, `counts` and `items`). [`sync`](/reference/cli-sync) reports `committed`, `unchanged`, and `pushed` for events and translations.
+- **CI that used `-F` to commit only valid template variants.** On [`template push`](/reference/cli-template-push) and [`template commit`](/reference/cli-template-commit), `-F` now only skips the confirmation prompt, so one invalid variant fails the commit. Replace `-F` with `--skip-invalid`.
+- **Workflow and template folders in Git.** Run [`workflow pull`](/reference/cli-workflow-pull) and [`template pull`](/reference/cli-template-pull) once, and commit the `.suprsend-state.json` they write with your files. Until then, push has no record to compare with and sends every item that differs from the workspace's draft.
+- **Pull-request checks that ran `push --dry-run` with a placeholder token.** A push dry run now reads the workspace to compare, so it needs a working token and an existing workspace. Give the job a real token, or drop the check.
+- **Scripts that set both `--service-token` and `SUPRSEND_SERVICE_TOKEN`.** The flag now wins over the environment variable. Remove whichever one you don't mean to use.
+- **Scripts that relied on `list` returning 20 items.** List commands now return every item. Pass `--limit 20` to keep the old page size.
+- **Scripts that check exit code `2` for a rejected commit.** A definition the API rejects on commit now exits with `1` and the code `api-validation-failed`. Exit code `2` is only for checks the CLI runs before calling the API. See the [exit codes](/reference/cli-ci-cd#how-the-cli-behaves-in-ci).
+- **Type checks that run `generate-types`.** [`generate-types`](/reference/cli-schema-generate-types) now exits non-zero when generation fails; it used to exit with `0`. Plain `typescript` output now types `date-time`, `date` and `time` fields as `string`, so regenerate your types and update code that expected `Date`.
+- **MCP clients that run `suprsend start-mcp-server`.** The command is removed. Switch to the hosted server at `https://mcp.suprsend.com/mcp` (see the [MCP overview](/reference/mcp-overview)), or stay on CLI 1.1.1 if you need service-token sign-in or a self-hosted (BYOC) install.
+- **Config file permissions.** If an older CLI version created `~/.suprsend.yaml` readable by everyone on the machine, 1.2.0 makes it readable only by your user account (`0600`) the next time it saves the file. Nothing to do, unless another user or tool on the machine reads the file.
+- **Categories files.** Run [`category pull`](/reference/cli-category-pull) again so `categories.json` carries each section's `slug`.
+
+Pin the version in CI with `npx --yes suprsend@1.2.0`, or `suprsend@1.1.1` to stay on the old behaviour while you update.
+
+## Upgrade from 0.x to 1.0
+
+1.0 changes where pulled files live on disk, and several short flags change meaning.
+
+### New file layout
+
+Every resource except templates moves to a plural top-level folder with one subfolder per item. Pulled metadata files include a `$schema` reference.
+
+| Resource | Before (0.x) | After (1.0) |
+|---|---|---|
+| Workflow | `workflow/{slug}.json` | `workflows/{slug}/workflow.json` |
+| Schema | `schema/{slug}.json` (JSON schema inline) | `schemas/{slug}/schema.json` and `schemas/{slug}/payload_schema.json` |
+| Event | `event/event_schema_mapping.json` (one file) | `events/{slugified-name}/event.json` |
+| Preference categories | `category/categories_preferences.json` and `category/translation/{locale}.json` | `preference_categories/categories.json` and `preference_categories/translations/{locale}.json` |
+| Template translations | `translation/{filename}.json` | `translations/{filename}.json` |
+
+- An event's folder name is a slug of its name, and the real name is kept in `event.json` (`name`). Renaming the folder doesn't rename the event: edit `name` instead.
+- Schema push checks `payload_schema.json` against JSON Schema draft 2020-12 before sending it, and rejects a schema whose root type isn't `object`.
+
+### Move your files
+
+Install 1.0 first and check it with `suprsend version`. Then pick one way:
+
+**Re-pull everything (recommended).** This backs up your old folder and pulls fresh files in the new layout. Local edits you haven't pushed are lost, so push them first.
+
+```shellscript
+mv suprsend suprsend.old
+suprsend workflow pull
+suprsend event pull
+suprsend schema pull
+suprsend category pull
+suprsend translation pull
+# check the new layout, then:
+rm -rf suprsend.old
+```
+
+**Convert in place.** This keeps local edits you haven't pushed. Run each step from the repo root:
+
+- Workflows: move each file into its own folder.
+- Schemas: split each schema file into `schema.json` and `payload_schema.json` (needs `jq`).
+- Events: split `event_schema_mapping.json` into one folder per event, named with a slug of the event name (needs `jq`).
+- Preference categories: rename the folders and files as in the table.
+- Template translations: rename the folder.
+- Add the `$schema` reference to the moved files.
+
+### Short flags
+
+Scripts that use a dropped or changed short flag fail with `unknown flag` or do something else, so check each one:
+
+| Short flag | 0.x | 1.0 |
+|---|---|---|
+| `-m` | `--commit-message` | `--mode` only |
+| `-f` | `--offset` or `--force` | Removed |
+| `-l` | `--limit` or `--locale` | `--limit` only |
+| `-n` | `--no-color` | `--dry-run` |
+| `-F` | Not used | `--force` |
+| `-S` | Not used | `--from` (sync source) |
+| `-q` | Not used | `--quiet` |
+| `-j` | Not used | `--json` (inline payload on push) |
+
+`--commit` is a plain on/off flag on every command. Errors are JSON when `stderr` isn't a terminal, with stable error codes and exit codes. See [exit codes](/reference/cli-ci-cd#how-the-cli-behaves-in-ci).
