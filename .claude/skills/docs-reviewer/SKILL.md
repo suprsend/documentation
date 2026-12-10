@@ -32,6 +32,8 @@ Read `references/learnings.md` first: these are things past reviews missed.
      fields, status, shape) → Blocker.
    - `unknown_placeholders` not explained in the text → Should-fix.
    - A sample that should run but is marked `norun` → Should-fix.
+   - `norun` on a ```json or shell fence → Should-fix: Mintlify shows it as the block's
+     title. Shell → ```shellscript; json → drop it (#345).
 2. **Test plan.** Run every item in the brief's test plan yourself (cURL or SDK against
    staging). Beyond the happy path, try the one error case most likely to hit readers
    (missing required field, wrong type) and check the doc names that error correctly.

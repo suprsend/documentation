@@ -68,6 +68,9 @@ never has to guess a parameter name, a default, or which page to edit.
    an interface the page already shows (#348: the brief planned "Archive all" sections on
    four pages plus a translation-strings table; the owner kept TypeDef lines, one Note
    and the customising page, and deleted the tables).
+   When a change removes the risk an existing `<Warning>` on a guide page describes, plan
+   to delete the Warning, not to rewrite it around the API or CLI edge case that's left.
+   That case goes on the reference page or in an FAQ answer (#345).
 7. **Verify facts.** For every claim the doc will make (param name, type, default,
    enum values, limits, error strings, version it shipped in), find the evidence in code
    or in the thread and cite it (`src/workflow.ts:88`, commit sha, or a short quote).

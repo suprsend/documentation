@@ -30,6 +30,11 @@ Read `references/learnings.md` first.
    Keep other cross-links few: when the reader only needs to see something (what the
    recipient sees, where a setting sits), put the screenshot on this page instead of
    "see X". One "read more" link to the page with the full details is enough.
+   Leave API edge cases to the reference too: what only API or CLI callers hit (defaults,
+   limits, null handling, what a full replace does) doesn't get a field table, Note or
+   Warning here. The reference page or one FAQ answer covers it. When a change makes the
+   risk an existing Warning describes go away for dashboard users, delete the Warning
+   instead of rewriting it around the API case (#350, #345).
 5. **Cover the routes the feature supports:** dashboard, API, SDKs, AI tools (MCP/CLI/Agent
    Skills), as Tabs or signposted sections. Only routes the sources confirm.
 6. **Dashboard steps come from a flow run.** Button and menu names in `<Steps>` are the
