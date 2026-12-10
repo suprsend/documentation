@@ -10,6 +10,7 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
+- **2026-12-09** (PR #345, second sighting after #350) — The owner deleted a Warning on a guide page that had been rewritten to describe an API/CLI-only rename case (the reference and an FAQ already covered it). On #350 they cut API edge-case detail from a concept page. → API edge cases stay on the reference; delete a Warning whose risk is gone for dashboard users (SKILL.md step 4).
 - **2026-12-08** (PR #271) — A clarification was written as a new subsection with Steps, a persona scenario, cURL and a Warning. The owner cut it to one sentence in the existing Note. → Clarifications stay inside the existing Note or section (SKILL.md step 2).
 
 ## Absorbed

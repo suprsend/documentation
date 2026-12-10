@@ -10,7 +10,7 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
-_None._
+- **2026-12-09** (PR #345) — The "sync latest from the Postman app" pull overwrote the Cancel Workflow request that #271 had changed on `main` but never published to Postman. The owner restored it by hand. → Diff the pull against the base and restore requests a merged PR changed (SKILL.md Inputs).
 
 ## Absorbed
 

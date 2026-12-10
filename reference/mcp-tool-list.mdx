@@ -4,7 +4,7 @@ sidebarTitle: "Tool list"
 description: "Every tool the SuprSend MCP server exposes, grouped by category, with what each one does, an example prompt, and whether it reads, writes or sends."
 ---
 
-The SuprSend MCP server exposes **95 tools in 18 groups**. Tools are named `<group>_<action>`. This page lists every one, with an example prompt that makes the agent call it.
+The SuprSend MCP server exposes **100 tools in 18 groups**. Tools are named `<group>_<action>`. This page lists every one, with an example prompt that makes the agent call it.
 
 <Note>
   Tool names use an underscore separator — `users_get`, not the earlier `users.get`. The dotted names still work in `?tools=` filters so saved connector URLs don't break.
@@ -126,10 +126,15 @@ A pattern that matches no tool is an error. URL scope can only reduce access, ne
   `workflows_trigger` and `workflows_test_run` send real notifications. `workflows_trigger` with `dry_run` checks the data against the payload schema and sends nothing.
 </Warning>
 
+<Note>
+  In clients that support MCP Apps, `workflows_view`, `workflows_save_draft` and `workflows_publish` show the workflow as the dashboard draws it: the trigger, every step, branches and the exit. After `workflows_test_run`, the chat shows the message once it's sent, or why it wasn't.
+</Note>
+
 | Tool | What it does | Example prompt | Access |
 |---|---|---|---|
-| `workflows_list` | Finds workflows by name, slug or description, with their status, trigger type and category. | "Which workflows send quote reminders?" | Read |
+| `workflows_list` | Finds workflows by name, slug or description, with their status, trigger type and category. Broadcast and dynamic workflows are marked, because they can't be turned off. | "Which workflows send quote reminders?" | Read |
 | `workflows_get` | Gets a workflow's trigger, payload schema, category, steps and templates. | "Explain what quote-expiring-reminder does." | Read |
+| `workflows_view` | Shows a workflow's drawing in the chat, and returns the same details as `workflows_get`. | "Show me the quote-expiring-reminder workflow." | Read |
 | `workflows_list_versions` | Lists a workflow's versions, newest first, with their status and commit messages. | "When did quote-expiring-reminder last change, and why?" | Read |
 | `workflows_diff` | Shows what changed between two versions of a workflow, or between the draft and a version. | "What's in the quote-expiring-reminder draft that isn't live yet?" | Read |
 | `workflows_validate` | Checks a whole workflow definition without saving it. | "Check this workflow JSON before you save it." | Read |
@@ -137,8 +142,9 @@ A pattern that matches no tool is an error. URL scope can only reduce access, ne
 | `workflows_publish` | Makes a workflow's draft live. New triggers use it at once. | "Publish quote-expiring-reminder." | Write |
 | `workflows_test_run` | Runs the draft or live version once for test recipients. Sends real notifications. | "Run the draft of quote-expiring-reminder for usr_8f3k2m." | Sends |
 | `workflows_trigger` | Starts the live version of an API-triggered workflow for 1 to 100 recipients. With `dry_run`, checks the data and sends nothing. | "Send the quote reminder for QT-20931 to usr_8f3k2m." | Sends |
-| `workflows_set_enabled` | Turns a workflow off so it starts no new runs, or on again. The emergency stop. | "Turn off quote-expiring-reminder now." | Write |
+| `workflows_set_enabled` | Turns a workflow off so it starts no new runs, or on again. The emergency stop. Broadcast and dynamic workflows can't be turned off. | "Turn off quote-expiring-reminder now." | Write |
 | `workflows_cancel_run` | Cancels runs that haven't finished, such as runs waiting in a delay or digest. | "Cancel the pending reminder for usr_8f3k2m, they already accepted the quote." | Write |
+| `workflows_archive` | Archives (deletes) a workflow for good. Its past run logs stay. To stop a workflow for a while, turn it off instead. | "Delete the old quote-reminder-v1 workflow." | Write |
 
 ## Events
 
@@ -167,11 +173,16 @@ A pattern that matches no tool is an error. URL scope can only reduce access, ne
   `templates_send_test` sends a real message to the addresses on the user profile you name.
 </Warning>
 
+<Note>
+  In clients that support MCP Apps, `templates_view`, `templates_set_mock_data` and `templates_publish` show a read-only preview of the template, channel by channel, filled with its sample data. After `templates_send_test`, the chat shows the message once it's sent, or why it wasn't.
+</Note>
+
 | Tool | What it does | Example prompt | Access |
 |---|---|---|---|
 | `templates_list` | Finds templates by name, slug or description, with their status, version and channels. | "Which templates have a WhatsApp channel?" | Read |
 | `templates_get` | Gets a template's status, version, channels and variants, without content. | "Show me the variants of the quote-expiring template." | Read |
 | `templates_get_variant` | Gets the content of one variant: email subject and body, SMS text, and so on. | "Show me the email content of the quote-expiring template." | Read |
+| `templates_view` | Shows a read-only preview of the published version or the draft of a template in the chat. | "Preview the draft of the shipment-delayed template before I publish it." | Read |
 | `templates_list_versions` | Lists a template's published versions with their commit messages. | "When did the quote-expiring template last change, and why?" | Read |
 | `templates_diff` | Shows what changed between two versions of a template, or between the draft and a version. | "What changed in the quote-expiring template between v3 and v5?" | Read |
 | `templates_get_mock_data` | Gets the test values a template's previews and test sends use. | "What sample data does the quote-expiring template use?" | Read |
@@ -181,6 +192,7 @@ A pattern that matches no tool is an error. URL scope can only reduce access, ne
 | `templates_set_mock_data` | Sets the test values for a template's draft. | "Set the sample shipment ID to SH-4471." | Write |
 | `templates_publish` | Makes a template's draft live. New SMS and WhatsApp content goes to the vendor for approval. | "Publish the shipment-delayed template." | Write |
 | `templates_send_test` | Sends a test of a template to a user's addresses, with its sample data. | "Send me a test of the shipment-delayed email." | Sends |
+| `templates_archive` | Archives (deletes) a template for good. It refuses a template that a workflow still uses, and names those workflows. | "Delete the old quote-expiring-v1 template." | Write |
 
 ## Translations
 
@@ -210,12 +222,12 @@ A pattern that matches no tool is an error. URL scope can only reduce access, ne
 ## Messages
 
 <Note>
-  In clients that support MCP Apps, `messages_get_content` also shows a preview of the message: email, Inbox, SMS and push, with images and links off and codes masked. Slack messages show as JSON with a link to Slack's Block Kit Builder.
+  In clients that support MCP Apps, `messages_get_content` also shows a preview of the message: email, Inbox, SMS and push, with images and links off and codes masked. Slack messages show as JSON with a link to Slack's Block Kit Builder. For a send that went out on several channels, the preview has a tab per channel.
 </Note>
 
 | Tool | What it does | Example prompt | Access |
 |---|---|---|---|
-| `messages_get_content` | Gets the text of one sent message, with link queries, token-like link paths and codes masked. | "Show me the email usr_8f3k2m got yesterday." | Read (admins only) |
+| `messages_get_content` | Gets the text of up to 10 sent messages, with link queries, token-like link paths and codes masked. | "Show me the email usr_8f3k2m got yesterday." | Read (admins only) |
 
 ## Data
 
@@ -256,14 +268,13 @@ A pattern that matches no tool is an error. URL scope can only reduce access, ne
 
 ## Feedback tools
 
-Two more tools send feedback to the SuprSend team. They don't count toward the tool groups above.
+One more tool sends feedback to the SuprSend team. It doesn't count toward the tool groups above.
 
 | Tool | What it does | Example prompt |
 |---|---|---|
 | `get_more_tools` | Reports a tool the agent needed but didn't have. | "Tell SuprSend you need a tool to clone a workflow." |
-| `send_feedback` | Reports a problem with a tool, or something that worked well. | "Send SuprSend feedback that the template preview cut off my email." |
 
-{/* TODO(verify): send_feedback and get_more_tools exist only when PostHog analytics is on. Also messages_preview_content is an app-only tool (visibility app) and is not listed: models can't call it. */}
+{/* TODO(verify): get_more_tools exists only when PostHog analytics is on. The previews' app-only tools (messages_preview_content, messages_find_sent, templates_viewer_token, templates_viewer_images) are not listed: models can't call them. */}
 
 ---
 

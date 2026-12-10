@@ -10,6 +10,7 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
+- **2026-12-09** (PR #345) — The brief asked the executor to rewrite a guide-page Warning around the remaining API/CLI case; the owner deleted it. → Plan to delete a Warning whose risk the change removes (SKILL.md step 6).
 - **2026-12-09** (PR #348) — The brief planned a new "Archive all" section on four SDK pages, a headless subsection with a Warning and example, and a translation-strings table. The owner cut it to TypeDef/code-block lines, one short Note, a third item in an existing list, and the detail on the customising page. → One home for a multi-page feature's details; other pages get lines and a Note (SKILL.md step 6).
 - **2026-12-08** (PR #350) — The brief invented a "B2C e-commerce / marketplace" persona (flash sale, order shipped) that isn't in `customers.md`; the owner rewrote every example as a B2B SaaS demo reminder. → Pick a persona listed in `customers.md`, never invent one (SKILL.md step 8).
 - **2026-12-08** (PR #271) — The owner answered 3 of 4 open questions with "check the backend / MCP repo code". The same thing happened on #284 (the CLI version). → Search the owning repo before asking, and say where you looked (SKILL.md step 7).
