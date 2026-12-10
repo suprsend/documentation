@@ -49,9 +49,7 @@ suprsend workflow list -h
 ```
 
 ### --no-color
-By default, output is colored. <br/>
-You can disable colors when piping results to scripts, log files, or CI systems where ANSI codes may cause issues. 
-This can also be set globally via the `NO_COLOR` environment variable.
+Output is colored by default. Disable colors when you pipe results to scripts, log files or CI systems where ANSI codes may cause issues. You can also set this globally with the `NO_COLOR` environment variable.
 
 
 ```bash
@@ -63,16 +61,20 @@ export NO_COLOR=1
 
 ### --output, -o
 **string**  
-Default - `pretty`. <br/>
-Output format: `pretty`, `yaml`, or `json`.<br/>
-Use `json` or `yaml` when piping results to other tools or scripts, and `pretty` for human-friendly interactive use.
+Output format: `pretty`, `yaml` or `json`. Default: `pretty`.
+
+Use `json` or `yaml` when you pipe results to other tools or scripts, and `pretty` for interactive use.
 
 ```bash
 suprsend workflow list --output yaml
 suprsend workflow list --output json | jq '.[].name'
 ```
 
-`push`, `pull`, `commit`, `enable`, `disable`, `sync` and `generate-types` always print their result on `stdout`, even when it's piped: a header naming the workspace, host and profile, one line per item, and a summary. With `-o json`, they print one JSON object instead, with `command`, `workspace` (and `from_workspace` for `sync`), `host`, `profile` (when one is in use), `dry_run`, `ok`, `counts`, `items` and `warnings` (when there are any). Each item has a `resource`, a `status`, and a `detail` or `error` when there is one.
+`push`, `pull`, `commit`, `enable`, `disable`, `sync` and `generate-types` always print their result on `stdout`, even when it's piped:
+
+- **Default output:** a header naming the workspace, host and profile, one line per item, and a summary.
+- **With `-o json`:** one JSON object instead, with `command`, `workspace` (and `from_workspace` for `sync`), `host`, `profile` (when one is in use), `dry_run`, `ok`, `counts`, `items` and `warnings` (when there are any).
+- **Each item:** has a `resource`, a `status`, and a `detail` or `error` when there is one.
 
 | Status | Meaning |
 |---|---|
@@ -87,11 +89,21 @@ suprsend workflow list --output json | jq '.[].name'
 | `would-create`, `would-update`, `would-commit`, `would-enable`, `would-disable` | Dry run. |
 | `failed` | The item failed. The error says why. |
 
-When `stderr` isn't a terminal, or with `-o json`, an error is one JSON object on `stderr` with `error`, `code` and `hint`. When a run over several items fails, the error lists each failed item and its reason, also as `details.failures`. For exit codes, see [CI/CD with the SuprSend CLI](/reference/cli-ci-cd#how-the-cli-behaves-in-ci).
+Errors:
+
+- **JSON errors:** when `stderr` isn't a terminal, or with `-o json`, an error is one JSON object on `stderr` with `error`, `code` and `hint`.
+- **Runs over several items:** when the run fails, the error lists each failed item and its reason, also as `details.failures`.
+- **Exit codes:** see [CI/CD with the SuprSend CLI](/reference/cli-ci-cd#how-the-cli-behaves-in-ci).
 
 ### --profile
 **string**  
-Profile to use, by name. Defaults to `SUPRSEND_PROFILE`, else the config file's active profile, so each project can pin its own profile without switching everyone's. `SUPRSEND_SERVICE_TOKEN`, `SUPRSEND_MGMNT_URL` and `SUPRSEND_BASE_URL`, when set, still override the profile's values. An unknown profile name is an error. See [Setting Up CLI Access](/docs/self-hosted/cli-profiles).
+Profile to use, by name.
+
+- **Default:** `SUPRSEND_PROFILE`, else the config file's active profile. This lets each project pin its own profile without switching everyone's.
+- **Environment overrides:** `SUPRSEND_SERVICE_TOKEN`, `SUPRSEND_MGMNT_URL` and `SUPRSEND_BASE_URL`, when set, still override the profile's values.
+- **Unknown names:** an unknown profile name is an error.
+
+See [Setting Up CLI Access](/docs/self-hosted/cli-profiles).
 
 ```shellscript
 suprsend --profile byoc workflow list -w production
@@ -109,9 +121,9 @@ suprsend workflow push -w staging --dir ./suprsend/workflows -q
 
 ### --service-token, -s
 **string**  
-For locally overriding the authentication token. The flag takes priority over `SUPRSEND_SERVICE_TOKEN` and the profile's token. <br/>
-It is not recommended to use this flag in scripts or CI systems, since the token will be visible in shell history or process listings.
-Instead, set the environment variable `SUPRSEND_SERVICE_TOKEN`.
+Overrides the authentication token locally. The flag takes priority over `SUPRSEND_SERVICE_TOKEN` and the profile's token.
+
+Don't use this flag in scripts or CI systems: the token shows up in shell history and process listings. Set the `SUPRSEND_SERVICE_TOKEN` environment variable instead.
 
 ```bash
 suprsend workflow list --service-token "your_token_here"
@@ -123,10 +135,11 @@ export SUPRSEND_SERVICE_TOKEN="your_token_here"
 
 ### --verbosity, -v
 **string**  
-Default - `info`.<br/>
-Log level (in increasing order of severity): `debug < info < warn < error < fatal < panic`. Each level includes logs from all levels below it. <br/>
-Use higher levels like `warn` or `error` in scripts for cleaner logs, and `debug` during troubleshooting to see detailed request and response information.<br/>
-When `stderr` isn't a terminal, or with `-o json`, log lines are dropped unless you pass this flag. Warnings still appear in the result.
+Log level. Default: `info`.
+
+- **Levels:** in increasing order of severity, `debug < info < warn < error < fatal < panic`. Each level includes logs from all levels below it.
+- **Choosing a level:** use `warn` or `error` in scripts for cleaner logs, and `debug` when troubleshooting to see detailed request and response information.
+- **Non-terminal output:** when `stderr` isn't a terminal, or with `-o json`, log lines are dropped unless you pass this flag. Warnings still appear in the result.
 
 ```bash
 suprsend workflow list --verbosity debug
@@ -153,7 +166,11 @@ suprsend -w production workflow list
 | Profile | `--profile` → `SUPRSEND_PROFILE` → the config file's active profile |
 | Service token | `--service-token` → `SUPRSEND_SERVICE_TOKEN` → the profile's token |
 
-Commands that write (`push`, `commit`, `enable`, `disable`) check that the workspace exists before writing. A typo fails with `unknown workspace` and a did-you-mean hint, with exit code `4`. When no workspace is set and they fall back to `staging`, they warn. Set `SUPRSEND_REQUIRE_WORKSPACE=1` to make that fallback an error (exit code `64`), and to make `sync` require `--from` and `--to`:
+Commands that write (`push`, `commit`, `enable`, `disable`) guard the workspace:
+
+- **Unknown workspace:** they check that the workspace exists before writing. A typo fails with `unknown workspace` and a did-you-mean hint, with exit code `4`.
+- **Fallback to `staging`:** when no workspace is set and they fall back to `staging`, they warn.
+- **`SUPRSEND_REQUIRE_WORKSPACE=1`:** makes that fallback an error (exit code `64`), and makes `sync` require `--from` and `--to`:
 
 ```bash
 export SUPRSEND_REQUIRE_WORKSPACE=1

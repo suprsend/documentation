@@ -41,9 +41,11 @@ npx --yes suprsend workflow pull -w staging -F
 npx --yes suprsend translation pull -w staging -F
 ```
 
-Each command writes to its own folder under `./suprsend/`, for example `./suprsend/workflows/<slug>/workflow.json`, and overwrites the files it pulls. `-F` uses the default folder without asking. Without it, a pull whose folder doesn't exist yet asks for one in a terminal, and fails with exit code 64 in a non-interactive shell. From then on, change the files in pull requests, or pull again after building in the dashboard.
+- **Folders:** each command writes to its own folder under `./suprsend/`, for example `./suprsend/workflows/<slug>/workflow.json`, and overwrites the files it pulls.
+- **`-F`:** uses the default folder without asking. Without it, a pull whose folder doesn't exist yet asks for one in a terminal, and fails with exit code 64 in a non-interactive shell.
+- **`.suprsend-state.json`:** workflow and template pulls also write this file into `./suprsend/workflows` and `./suprsend/templates`. Commit it with the files. It records what each workflow and template looked like at the last pull or push, per API host and workspace. A later push uses it to tell an edit made in the dashboard from an edit made in the repo. See [how push uses it](/reference/cli-workflow-push#keep-dashboard-edits).
 
-Workflow and template pulls also write `.suprsend-state.json` into `./suprsend/workflows` and `./suprsend/templates`. Commit it with the files. It records what each workflow and template looked like at the last pull or push, per API host and workspace, so a later push can tell an edit made in the dashboard from an edit made in the repo. See [how push uses it](/reference/cli-workflow-push#keep-dashboard-edits).
+From then on, change the files in pull requests, or pull again after building in the dashboard.
 
 ## Release to production on merge
 
@@ -111,9 +113,11 @@ jobs:
 
 ## Check files in pull requests
 
-`--dry-run` makes the same reads and decisions as a real push and changes nothing, so a pull-request job can show what merging would change in production. Each item is reported `would-create`, `would-update`, `would-commit` or `unchanged`. A file that doesn't parse fails the check with exit code 2, and anything that would fail the release, such as a conflict, fails it with exit code 1.
+`--dry-run` makes the same reads and decisions as a real push and changes nothing, so a pull-request job can show what merging would change in production.
 
-Because a dry run reads the workspace, the job needs your real service token, and the workspace must exist. Run this check only where you're comfortable giving the job that token, for example on pull requests opened by your own team.
+- **Result:** each item is reported `would-create`, `would-update`, `would-commit` or `unchanged`.
+- **Failures:** a file that doesn't parse fails the check with exit code 2. Anything that would fail the release, such as a conflict, fails it with exit code 1.
+- **Token:** a dry run reads the workspace, so the job needs your real service token, and the workspace must exist. Run this check only where you're comfortable giving the job that token, for example on pull requests opened by your own team.
 
 ```yaml .github/workflows/suprsend-check.yml
 name: Check SuprSend files
@@ -146,7 +150,12 @@ jobs:
 
 As in the release job, keep only the commands for asset types you store in the repo.
 
-A dry run doesn't ask SuprSend to validate the content: a workflow, variant or schema that SuprSend would reject is only caught by the real push or commit. Locally, it checks that files parse, and for schemas that `payload_schema.json` compiles as a JSON Schema. `category push --dry-run` also names the categories a real push would remove. A dry run records nothing in `.suprsend-state.json`.
+What a dry run does and doesn't check:
+
+- **No server-side validation:** a dry run doesn't ask SuprSend to validate the content. A workflow, variant or schema that SuprSend would reject is only caught by the real push or commit.
+- **Local checks:** it checks that files parse, and for schemas, that `payload_schema.json` compiles as a JSON Schema.
+- **Categories:** `category push --dry-run` also names the categories a real push would remove.
+- **State file:** a dry run records nothing in `.suprsend-state.json`.
 
 ## Promote staging to production with sync
 
