@@ -11,16 +11,6 @@ keywords:
   - suprsend promote between workspaces
 ---
 
-Sync notification assets from one workspace to another. Pulls assets from the source workspace and pushes them to the destination. Supports syncing all asset types or a specific type (workflow, template, schema, event, category, translation). Source and destination workspaces must be different.
-
-<Warning>
-  `sync` pushes **and commits** every synced asset, so the changes go live in the destination immediately. There's no draft-only sync: `--mode` only picks which version to read from the source. Sync also pushes any workflow, schema, event, template or translation already in its local directory, not only what it pulled, so use a fresh `--dir` to push only what's in the source. Template variants that fail validation are skipped, and the valid ones are committed; the skipped variants are named in that template's result line. If every changed variant of a template fails, sync exits with 1. Categories are replaced as a whole tree: a category that exists only in the destination is **deleted** there, and that goes live. The `preference_categories` result line names them (`removes categories that are only in <to>: ...`), so run `--dry-run` first.
-</Warning>
-
-In a non-interactive shell, such as CI or an AI agent, sync starts without asking for confirmation. See [CI/CD with the SuprSend CLI](/reference/cli-ci-cd). With `SUPRSEND_REQUIRE_WORKSPACE=1` set, sync fails unless you pass both `--from` and `--to`, instead of using their defaults.
-
-Unlike `push`, sync doesn't keep a `.suprsend-state.json` record: it sends every asset and overwrites what the destination has. It includes events that aren't linked to a schema, and it copies each schema's enabled state from the source.
-
 ## Syntax
 
 ```shellscript
@@ -63,6 +53,23 @@ suprsend sync --from staging --to production --dry-run
 suprsend sync --from staging --to production --dir ./sync-tmp
 ```
 
+<Warning>
+  `sync` pushes **and commits** every synced asset, so the changes go live in the destination immediately. There's no draft-only sync: `--mode` only picks which version to read from the source.
+</Warning>
+
+## How sync works
+
+Sync pulls assets from the source workspace and pushes them to the destination. Source and destination workspaces must be different.
+
+- **Local files are pushed too:** sync also pushes any workflow, schema, event, template or translation already in its local directory, not only what it pulled. Use a fresh `--dir` to push only what's in the source.
+- **Template variants:** variants that fail validation are skipped, and the valid ones are committed. The skipped variants are named in that template's result line. If every changed variant of a template fails, sync exits with `1`.
+- **Categories:** categories are replaced as a whole tree. A category that exists only in the destination is **deleted** there, and that goes live. The `preference_categories` result line names them (`removes categories that are only in <to>: ...`), so run `--dry-run` first.
+- **No state file:** unlike `push`, sync doesn't keep a `.suprsend-state.json` record. It sends every asset and overwrites what the destination has.
+- **Events:** sync includes events that aren't linked to a schema.
+- **Schemas:** sync copies each schema's enabled state from the source.
+- **Non-interactive shells:** in a non-interactive shell, such as CI or an AI agent, sync starts without asking for confirmation. See [CI/CD with the SuprSend CLI](/reference/cli-ci-cd).
+- **`SUPRSEND_REQUIRE_WORKSPACE=1`:** with this set, sync fails unless you pass both `--from` and `--to`, instead of using their defaults.
+
 ## Output
 
 Each synced asset gets one result line on `stdout`, followed by a summary. Add `-o json` to get one JSON object with `ok`, `counts` and `items` instead.
@@ -85,4 +92,9 @@ Done: 1 committed, 1 unchanged
 | `pushed` | Events, translation files and category translations. Events and category translations have no draft, so they're live at once; translation files go live with the `translations` line that follows. |
 | `failed` | The asset couldn't be pushed or committed. Sync tries the rest and exits non-zero. |
 
-A dry run pulls the source into a temporary copy of the sync directory, so your local files aren't touched. It reports `would-create`, `would-update` (templates name the parts that differ), `would-commit` (nothing to send, but the destination's draft differs from live, so the commit would publish it) or `unchanged`. For categories, it names the ones a real run would remove, and for a template, the draft variants in the destination that a commit would publish along with yours. Nothing is validated by the destination, so a workflow or variant it would reject is only caught by the real run.
+### Dry run
+
+- **Local files untouched:** a dry run pulls the source into a temporary copy of the sync directory, so your local files aren't touched.
+- **Statuses:** `would-create`, `would-update` (templates name the parts that differ), `would-commit` (nothing to send, but the destination's draft differs from live, so the commit would publish it) or `unchanged`.
+- **Removals and drafts:** for categories, it names the ones a real run would remove. For a template, it names the draft variants in the destination that a commit would publish along with yours.
+- **No validation:** nothing is validated by the destination, so a workflow or variant it would reject is only caught by the real run.

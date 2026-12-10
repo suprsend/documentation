@@ -9,12 +9,6 @@ keywords:
   - deploy templates suprsend
 ---
 
-Push locally edited template files - including all channel variants - to a SuprSend workspace. By default, pushed changes are saved as a **draft** and do not go live until committed.
-
-Use `--commit` to push and commit in a single step, making changes live immediately.
-
-Push compares each template with the workspace's draft, part by part, and sends only the parts that differ. It creates templates that don't exist in the workspace. It never deletes anything: removing a variant directory, `mock_data.json` or a template directory locally doesn't remove it from the workspace. The same goes for a field inside a variant: the workspace merges the content you send with what it stores, so a field you delete from a variant file keeps its stored value, even though push reports the variant `updated`. A later `pull --mode draft` brings the field back.
-
 ## Syntax
 
 ```shellscript
@@ -72,13 +66,20 @@ suprsend template push --workspace production --dry-run
 
 Each template lives in `<dir>/<slug>/` (default dir `./suprsend/templates`):
 
-- `template.json`: `$schema`, `slug`, `name`, `description`, `tags`, `enabled_channels`, and `variant_order` (variant ids in order, keyed by `<channel>` or `<channel>/<tenant_id>` for tenant-specific ordering). `slug` is informational: the directory name is the slug.
-- `mock_data.json`: mock data used for previews (optional). If the workspace doesn't store `recipient_distinct_id`, `actor_distinct_id` or `tenant_id` as the file sets them, push prints a warning naming the field.
-- `<channel>/<variant_id>/variant.json`: one directory per variant.
-- `<channel>/_tenants/<tenant_id>/<variant_id>/variant.json`: tenant-specific variants.
-- Body files next to `variant.json`, referenced from it as `"@<file>"`: `body.raw.html`, `body.raw.txt`, `body.designer.json`, `body.designer.html`, `body.designer.txt`, `body.plain_text.txt` (email), `body.block.jsonnet` (Slack / MS Teams block kit), `body.card.jsonnet` (MS Teams jsonnet card), `body.md` (inbox). Push puts their content back into the variant. A reference must be `@` plus exactly the file name listed here for that field: any other string (say `"@welcome.html"`) is pushed as the literal body text. A referenced file that is missing fails that template.
-
-The variant's channel, id and tenant are read from the fields inside `variant.json`; the directory names only have to follow the shape above. Files and folders whose names start with a dot are ignored.
+- **`template.json`:** `$schema`, `slug`, `name`, `description`, `tags`, `enabled_channels`, and `variant_order`.
+  - `variant_order` lists variant ids in order, keyed by `<channel>` or `<channel>/<tenant_id>` for tenant-specific ordering.
+  - `slug` is informational: the directory name is the slug.
+- **`mock_data.json`:** mock data used for previews (optional). If the workspace doesn't store `recipient_distinct_id`, `actor_distinct_id` or `tenant_id` as the file sets them, push prints a warning naming the field.
+- **`<channel>/<variant_id>/variant.json`:** one directory per variant.
+- **`<channel>/_tenants/<tenant_id>/<variant_id>/variant.json`:** tenant-specific variants.
+- **Body files:** sit next to `variant.json` and are referenced from it as `"@<file>"`. Push puts their content back into the variant. The file names are:
+  - Email: `body.raw.html`, `body.raw.txt`, `body.designer.json`, `body.designer.html`, `body.designer.txt`, `body.plain_text.txt`.
+  - Slack / MS Teams block kit: `body.block.jsonnet`.
+  - MS Teams jsonnet card: `body.card.jsonnet`.
+  - Inbox: `body.md`.
+- **Body file references:** a reference must be `@` plus exactly the file name listed here for that field. Any other string (say `"@welcome.html"`) is pushed as the literal body text. A referenced file that is missing fails that template.
+- **Directory names:** the variant's channel, id and tenant are read from the fields inside `variant.json`. The directory names only have to follow the shape above.
+- **Dot files:** files and folders whose names start with a dot are ignored.
 
 From `template.json`, push sends `name`, `description`, `tags`, `enabled_channels` and `variant_order`:
 
@@ -88,7 +89,13 @@ From `template.json`, push sends `name`, `description`, `tags`, `enabled_channel
 
 ## What push sends
 
-A template is pushed in parts: its fields (`name`, `description`, `tags`, `enabled_channels`), each variant, mock data and variant order. Only the parts that differ from the workspace's draft are sent. Each template gets one result line on `stdout`, followed by a summary:
+A template is pushed in parts: its fields (`name`, `description`, `tags`, `enabled_channels`), each variant, mock data and variant order. Push compares each part with the workspace's draft and sends only the parts that differ.
+
+- **New templates:** push creates templates that don't exist in the workspace.
+- **No deletes:** push never deletes anything. Removing a variant directory, `mock_data.json` or a template directory locally doesn't remove it from the workspace.
+- **Deleted fields:** the workspace merges the content you send with what it stores. A field you delete from a variant file keeps its stored value, even though push reports the variant `updated`. A later `pull --mode draft` brings the field back.
+
+Each template gets one result line on `stdout`, followed by a summary:
 
 | Status | Meaning |
 |---|---|
@@ -135,10 +142,18 @@ Or pass `--overwrite` to push your copy and replace the workspace's change.
 
 ### Pending drafts and `--commit`
 
-A pull takes the live version by default, while push compares with the draft. Parts whose draft already differed from live when you pulled are someone's pending work: push leaves them alone and names them in the result line, and a local edit to one fails as a conflict. `--commit` doesn't publish them: with nothing else to send, the template is `unchanged` and not committed; with other parts to send, it fails.
+A pull takes the live version by default, while push compares with the draft. Parts whose draft already differed from live when you pulled are someone's pending work.
 
-A commit publishes the whole draft. So `--commit` also fails when the workspace's draft has a variant that isn't in your files and is new or differs from live. Pull with `--mode draft` to review it, or pass `--overwrite` to commit it as it is. The result line then names it.
+- **Push leaves them alone** and names them in the result line.
+- **A local edit to one** fails as a conflict.
+- **`--commit` doesn't publish them.** With nothing else to send, the template is `unchanged` and not committed. With other parts to send, it fails.
+- **Draft-only variants:** a commit publishes the whole draft. So `--commit` also fails when the workspace's draft has a variant that isn't in your files and is new or differs from live. Pull with `--mode draft` to review it, or pass `--overwrite` to commit it as it is. The result line then names it.
 
 ### Dry run
 
-`--dry-run` makes the same reads and decisions as a real push and sends nothing. Each template is reported `would-create`, `would-update` (naming the parts that differ), `unchanged`, `skipped`, or `failed` for a conflict or a refused `--commit`. With `--commit`, a template with nothing to send is `would-commit` when its draft differs from live. A dry run records nothing in `.suprsend-state.json`. Variants aren't validated, so an invalid one is only caught by the real commit.
+`--dry-run` makes the same reads and decisions as a real push and sends nothing.
+
+- **Statuses:** each template is reported `would-create`, `would-update` (naming the parts that differ), `unchanged`, `skipped`, or `failed` for a conflict or a refused `--commit`.
+- **With `--commit`:** a template with nothing to send is `would-commit` when its draft differs from live.
+- **State file:** a dry run records nothing in `.suprsend-state.json`.
+- **No validation:** variants aren't validated, so an invalid one is only caught by the real commit.
