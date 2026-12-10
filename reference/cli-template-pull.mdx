@@ -9,18 +9,6 @@ keywords:
   - sync suprsend templates locally
 ---
 
-Pull templates and all their variants from a SuprSend workspace into your local directory. Each template - including all its channel content, variant definitions, conditions, and mock data - is written to a local directory (`<dir>/<slug>/`) that you can edit and push back.
-
-This action does not delete local files of templates that are not being pulled. For each pulled template, its existing `<slug>/` directory is replaced, so local variant files that no longer exist in the workspace are removed; new slugs are created as new directories.
-
-By default, templates are saved to `./suprsend/templates/`. Use `--dir` to change this. Specifying a directory is recommended when working across multiple workspaces.
-
-`template.json` holds the template's `$schema`, `slug`, `name`, `description`, `tags`, `enabled_channels` and `variant_order`. See [`template push`](/reference/cli-template-push#local-files) for the full file layout.
-
-Pull also writes or updates `.suprsend-state.json` in the directory. It records, per API host and workspace, what each part of each template looked like in the workspace's draft, so the next [`template push`](/reference/cli-template-push#keep-dashboard-edits) can tell what changed locally and what changed in the workspace since. Commit it to Git with the template files. To record the draft, a live pull also fetches each template's draft.
-
-With `--mode live`, `mock_data.json` holds the live version's mock data. CLI 1.1.x wrote the draft's mock data here.
-
 ## Syntax
 
 ```shellscript
@@ -58,6 +46,8 @@ suprsend template pull --slug order-shipped --workspace production --dir ./prod-
 
 In a non-interactive shell, such as CI or an AI agent, pass `--dir` or `-F`. Without either, a pull whose default directory doesn't exist fails with exit code 64.
 
+## What it prints
+
 Each pulled template gets one result line on `stdout`, followed by a summary. Add `-o json` to get one JSON object instead.
 
 ```text
@@ -67,6 +57,27 @@ Done: 1 pulled
 ```
 
 If a template's mock data or variant order can't be fetched, the template is still reported `pulled`, with a warning, and its directory is written without `mock_data.json` or `variant_order`.
+
+## Output files
+
+The command writes one folder per template to `suprsend/templates/`, or to the folder you pass with `-d`:
+
+```text
+suprsend/templates/
+├── .suprsend-state.json
+└── <slug>/
+    ├── template.json
+    ├── mock_data.json
+    └── <channel>/
+        └── <variant_id>/
+            └── variant.json
+```
+
+- **`template.json`:** the template's `$schema`, `slug`, `name`, `description`, `tags`, `enabled_channels` and `variant_order`.
+- **`mock_data.json`:** with `--mode live`, the live version's mock data. CLI 1.1.x wrote the draft's here.
+- **Variants:** one folder per variant, with its content and conditions. See [`template push`](/reference/cli-template-push#local-files) for the full layout, including tenant variants and body files.
+- **`.suprsend-state.json`:** records, per API host and workspace, what each part of each template looked like in the workspace's draft. The next [`template push`](/reference/cli-template-push#keep-dashboard-edits) uses it to tell what changed locally and what changed in the workspace. Commit it to Git with the template files. To record the draft, a live pull also fetches each template's draft.
+- **Existing files:** each pulled template's `<slug>/` folder is replaced, so variant files no longer in the workspace are removed. Templates you didn't pull are left alone.
 
 <Tip>
   After pulling, the local files serve as your source of truth for editing. Make changes to variant content, conditions, or mock data, then run `suprsend template push` to upload the changes as a draft, and `suprsend template commit` to make them live.
