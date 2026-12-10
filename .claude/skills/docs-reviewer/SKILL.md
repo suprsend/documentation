@@ -32,6 +32,8 @@ Read `references/learnings.md` first: these are things past reviews missed.
      fields, status, shape) → Blocker.
    - `unknown_placeholders` not explained in the text → Should-fix.
    - A sample that should run but is marked `norun` → Should-fix.
+   - `norun` on a ```json or shell fence → Should-fix: Mintlify shows it as the block's
+     title. Shell → ```shellscript; json → drop it (#345).
 2. **Test plan.** Run every item in the brief's test plan yourself (cURL or SDK against
    staging). Beyond the happy path, try the one error case most likely to hit readers
    (missing required field, wrong type) and check the doc names that error correctly.
@@ -67,6 +69,16 @@ Read `references/learnings.md` first: these are things past reviews missed.
    removed or rewritten line: anything changed outside the brief's scope → Blocker.
    Private repos not reachable in this session → say so explicitly in the finding
    rather than guessing from docs alone.
+
+   **Third-party platform claims** (browser/OS support, how Gmail or Outlook thread or
+   render email, what Slack or a vendor accepts) can't be checked in our code. Check them
+   against the platform's current docs and cite the URL. When the page promises an
+   outcome that depends on the platform, also look up everything else the platform needs
+   for that outcome, and flag a missing condition as Should-fix. "Not run, no inbox" or
+   "not in the diff" doesn't settle it. (#350: a wrong browser-support table passed the
+   full-page audit. #346: the page said matching `In-Reply-To`/`References` headers
+   thread emails, but Gmail and Outlook also need the same subject. The owner added it
+   in four places.)
 
    **Order of truth: code > PRD/brief > existing docs.** When any two of these
    disagree, treat the current state of the authoritative source code as the final

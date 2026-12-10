@@ -10,6 +10,8 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
+- **2026-12-09** (PR #345) — The owner changed a ```` ```bash norun ```` fence to ```` ```shellscript ```` because Mintlify showed "norun" as the block's title. → `norun` on json or shell fences is a Should-fix (SKILL.md step 1).
+- **2026-12-09** (PR #346, #350) — Third-party platform claims passed review twice: a wrong browser-support table (#350), and email threading that left out the matching-subject condition (#346). → Check platform claims against the platform's current docs, and check what else the promised outcome needs (SKILL.md step 3).
 - **2026-12-08** (PR #350) — The reviewer passed an example built on a persona that isn't in `customers.md`; the owner replaced it. → Flag a persona that isn't in `customers.md` as Should-fix (SKILL.md step 7).
 
 ## Absorbed
