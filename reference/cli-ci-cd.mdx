@@ -41,7 +41,11 @@ npx --yes suprsend workflow pull -w staging -F
 npx --yes suprsend translation pull -w staging -F
 ```
 
-Each command writes to its own folder under `./suprsend/`, for example `./suprsend/workflows/<slug>/workflow.json`, and overwrites the files it pulls. `-F` uses the default folder without asking. Without it, a pull whose folder doesn't exist yet asks for one in a terminal, and fails with exit code 64 in a non-interactive shell. From then on, change the files in pull requests, or pull again after building in the dashboard.
+- **Folders:** each command writes to its own folder under `./suprsend/`, for example `./suprsend/workflows/<slug>/workflow.json`, and overwrites the files it pulls.
+- **`-F`:** uses the default folder without asking. Without it, a pull whose folder doesn't exist yet asks for one in a terminal, and fails with exit code 64 in a non-interactive shell.
+- **`.suprsend-state.json`:** workflow and template pulls also write this file into `./suprsend/workflows` and `./suprsend/templates`. Commit it with the files. It records what each workflow and template looked like at the last pull or push, per API host and workspace. A later push uses it to tell an edit made in the dashboard from an edit made in the repo. See [how push uses it](/reference/cli-workflow-push#keep-dashboard-edits).
+
+From then on, change the files in pull requests, or pull again after building in the dashboard.
 
 ## Release to production on merge
 
@@ -68,6 +72,8 @@ jobs:
     environment: production
     env:
       SUPRSEND_SERVICE_TOKEN: ${{ secrets.SUPRSEND_SERVICE_TOKEN }}
+      # Fail any command that's missing -w, instead of writing to staging.
+      SUPRSEND_REQUIRE_WORKSPACE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -87,7 +93,10 @@ jobs:
 
 - **`--commit` makes changes live.** With `--commit`, workflows, templates, schemas, categories and translations go live. Without it, they're saved as drafts, so someone can review and commit them in the dashboard.
 - **Events and category translations go live without `--commit`.** Events have no draft state, so `event push` doesn't take `--commit`. `category push` sends preference-category translations live either way. If you leave `--commit` off, `event push` fails for events linked to schemas that aren't live yet.
-- **Template variants commit together.** `template push --commit` commits all of a template's variants together, so one invalid variant fails the whole template with exit code 1. With `-F`, it commits only the variants that pass validation and skips the rest with a warning. Leave `-F` off in CI, as above, so a bad variant fails the job instead of being skipped.
+- **Template variants commit together.** `template push --commit` commits all of a template's variants together, so one invalid variant fails the whole template with exit code 1. With `--skip-invalid`, it commits only the variants that pass validation and names the skipped ones in the template's result line. Leave `--skip-invalid` off in CI, as above, so a bad variant fails the job instead of being skipped. `-F` only skips the confirmation prompt, which CI never shows. In CLI 1.1.x, `-F` skipped invalid variants; if your job used it for that, switch to `--skip-invalid`.
+- **Only changes are sent.** Each push compares every item with the workspace's draft and sends only what differs. Items that already match are reported `unchanged`; with `--commit`, they're still committed if their draft differs from live.
+- **Dashboard edits in production.** Push skips an item someone changed in the workspace only when `.suprsend-state.json` has a record of that workspace. Files pulled from staging have no record of production, so the release job sends every item that differs from production's draft, replacing dashboard edits there. The record the job writes on the runner isn't kept, because the job doesn't commit it back. If a release fails with `api-conflict` and the repo is your source of truth for production, add `--overwrite` to that command to push the repo's copy.
+- **Unseen template drafts block a commit.** `template push --commit` fails for a template whose production draft has a variant that isn't in the repo and isn't live, because the commit would publish it. Review it in the dashboard, or pull it into the repo.
 - **A failed step stops the release, but isn't rolled back.** The step stops at the first command that fails, because GitHub Actions runs `run` scripts with `bash -e`. The asset types pushed before the failure, and the items that succeeded in the failing command, are already live. Fix the cause and re-run the job.
 - **Roll back with Git.** To roll back a release, revert the commit on `main`. The release job then pushes and commits the previous files.
 - **Keep only the asset types you use.** Remove the commands for asset types you don't store in the repo. A push fails with exit code 2 when its folder, for example `./suprsend/templates`, doesn't exist.
@@ -98,11 +107,17 @@ jobs:
   - **Deleted in the repo:** the asset stays in the workspace. Delete it in the dashboard too. For templates and their variants, a CI job can call the [Delete Template](/reference/delete-template-v2) and [Delete Variant](/reference/delete-variant-v2) APIs instead.
   - **Deleted in the workspace:** its folder stays in the repo after a pull. Delete the folder yourself.
   - **Renamed slug:** counts as a new asset. The old one stays until you delete it.
+
+  Preference categories are the exception: `category push` replaces the whole category tree, so a category missing from `categories.json` is removed, and with `--commit` from live. The result line names the removed categories.
 </Note>
 
 ## Check files in pull requests
 
-`--dry-run` reads and parses the local files without calling SuprSend, so it catches broken JSON before merge. A file that doesn't parse fails the check with exit code 2. The CLI still needs a token value to start, but a dry run never uses it, so a placeholder works and keeps your real token out of pull-request jobs.
+`--dry-run` makes the same reads and decisions as a real push and changes nothing, so a pull-request job can show what merging would change in production.
+
+- **Result:** each item is reported `would-create`, `would-update`, `would-commit` or `unchanged`.
+- **Failures:** a file that doesn't parse fails the check with exit code 2. Anything that would fail the release, such as a conflict, fails it with exit code 1.
+- **Token:** a dry run reads the workspace, so the job needs your real service token, and the workspace must exist. Run this check only where you're comfortable giving the job that token, for example on pull requests opened by your own team.
 
 ```yaml .github/workflows/suprsend-check.yml
 name: Check SuprSend files
@@ -115,26 +130,32 @@ jobs:
   check:
     runs-on: ubuntu-latest
     env:
-      # --dry-run makes no API calls, but the CLI needs a token value to start.
-      SUPRSEND_SERVICE_TOKEN: dry-run-placeholder
+      # A dry run reads the target workspace (-w) to compare, so it needs a real token.
+      SUPRSEND_SERVICE_TOKEN: ${{ secrets.SUPRSEND_SERVICE_TOKEN }}
+      SUPRSEND_REQUIRE_WORKSPACE: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Parse local files
+      - name: Preview the release
         run: |
-          npx --yes suprsend category push --dry-run
-          npx --yes suprsend schema push --dry-run
-          npx --yes suprsend event push --dry-run
-          npx --yes suprsend template push --dry-run
-          npx --yes suprsend workflow push --dry-run
-          npx --yes suprsend translation push --dry-run
+          npx --yes suprsend category push -w production --commit --dry-run
+          npx --yes suprsend schema push -w production --commit --dry-run
+          npx --yes suprsend event push -w production --dry-run
+          npx --yes suprsend template push -w production --commit --dry-run
+          npx --yes suprsend workflow push -w production --commit --dry-run
+          npx --yes suprsend translation push -w production --commit --dry-run
 ```
 
 As in the release job, keep only the commands for asset types you store in the repo.
 
-A dry run checks only local files: that they parse, and for schemas that `payload_schema.json` compiles as a JSON Schema. SuprSend validates the content itself when you push. `category push --dry-run` checks `categories.json` but doesn't read the category translation files, so a broken translation file is only caught by a real push.
+What a dry run does and doesn't check:
+
+- **No server-side validation:** a dry run doesn't ask SuprSend to validate the content. A workflow, variant or schema that SuprSend would reject is only caught by the real push or commit.
+- **Local checks:** it checks that files parse, and for schemas, that `payload_schema.json` compiles as a JSON Schema.
+- **Categories:** `category push --dry-run` also names the categories a real push would remove.
+- **State file:** a dry run records nothing in `.suprsend-state.json`.
 
 ## Promote staging to production with sync
 
@@ -163,7 +184,8 @@ jobs:
   `sync` pushes **and commits** every synced asset, so the changes go live in production immediately.
 
   - **Local files are pushed too.** It also pushes workflows, schemas, events, templates and translations already in its local directory, not only what it pulled from staging. Use a fresh `--dir`, as above, so only assets from staging are pushed.
-  - **Invalid template variants are skipped.** Unlike `template push --commit`, `sync` commits the valid variants and skips invalid ones with a warning, which CI logs hide. It still exits with 0 unless every changed variant of a template fails, so check the destination after a sync.
+  - **Invalid template variants are skipped.** Unlike `template push --commit`, `sync` commits the valid variants and skips invalid ones, naming them in the template's result line. It still exits with 0 unless every changed variant of a template fails, so read the result after a sync.
+  - **Categories only in production are deleted.** The `preference_categories` result line names them. Run `sync --dry-run` first to see them.
 </Warning>
 
 ## Keep generated types in step
@@ -184,24 +206,25 @@ git diff --exit-code -- ./types/suprsend-types.ts
 
 Point `--workspace` at the workspace your repo releases to, as above.
 
-Deleting the file first matters: if generation fails, for example on an expired token, the command still exits with 0, and the missing file then shows up in `git diff`.
+If generation fails, for example on an expired token, the command exits non-zero and fails the step. (CLI 1.1.x exited with 0.) Deleting the file first is a second guard: the missing file also shows up in `git diff`.
 
 ## How the CLI behaves in CI
 
-- **No prompts.** Confirmation prompts appear only in an interactive terminal. In CI, `--commit`, `sync` and `workflow disable` run straight away, so check `-w` (`--to` for `sync`) before you run them.
-- **Logs are hidden.** When `stderr` isn't a terminal, as in CI runners, the CLI hides its log lines and prints only command output and a JSON error. Rely on the exit code.
-- **Re-runs are safe.** When there's nothing new to commit, the command exits with 0. In a terminal, it also logs "no changes to commit".
+- **No prompts.** Confirmation prompts appear only in an interactive terminal. In CI, `--commit`, `sync` and `workflow disable` run straight away, so check `-w` (`--to` for `sync`) before you run them. With `SUPRSEND_REQUIRE_WORKSPACE=1`, a command that writes fails with exit code 64 when no workspace is given, and `sync` fails without `--from` and `--to`.
+- **Results are always printed.** Commands that push, pull, commit, enable, disable, sync or generate types print their result on `stdout`: a header naming the workspace and host, one line per item, and a summary. Add `-o json` to get one JSON object with `ok`, `counts` and `items` for a job that parses the result. When `stderr` isn't a terminal, the CLI hides its log lines, and an error is one JSON object on `stderr`.
+- **Re-runs are safe.** Items with nothing new to send or commit are reported `unchanged`, and the command exits with 0.
+- **Retries.** Dropped connections and 429, 502, 503 and 504 answers are retried twice. A category push is the exception: it's sent once, and if its connection drops, the error says to run it again.
 - **Self-hosted or BYOC.** Point the CLI at your deployment with the `SUPRSEND_BASE_URL` and `SUPRSEND_MGMNT_URL` environment variables, or use a [CLI profile](/docs/self-hosted/cli-profiles).
 
 | Exit code | Meaning |
 |---|---|
 | `0` | Success |
-| `1` | General or API error, including a partial failure |
-| `2` | Validation error, for example a file that doesn't parse |
+| `1` | General or API error, including a definition the API rejects on commit (code `api-validation-failed`), a conflict (code `api-conflict`), or any failed item in a run over several items |
+| `2` | A check the CLI runs before calling the API, for example a file that doesn't parse. A run over several items exits with `2` only when every failed item failed such a check. |
 | `3` | Authentication failed: a missing or invalid token, or a token without permission. When a push of several items gets an auth error from the API, it exits with `1` instead. |
-| `4` | Resource not found |
-| `5` | Reserved for rate limiting. CLI 1.1.0 reports a rate-limit error as `1`. |
-| `64` | Invalid usage, such as a missing flag |
+| `4` | Resource or workspace not found, for example a typo in `-w` |
+| `5` | Reserved for rate limiting. The CLI doesn't return it yet: a rate-limited request is retried, and if it still fails, the CLI exits with `1`. |
+| `64` | Invalid usage, such as a missing flag, or no workspace given while `SUPRSEND_REQUIRE_WORKSPACE=1` is set |
 
 ## Let a coding agent write the pipeline
 

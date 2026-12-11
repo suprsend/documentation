@@ -9,15 +9,9 @@ keywords:
   - publish template suprsend
 ---
 
-Commit a template's current draft version, making it live immediately. All notifications triggered after the commit will use the new content across all channel variants.
-
-This is the CLI equivalent of clicking **Commit** in the template editor on the dashboard.
-
-Pass the template slug as a positional argument or via `--slug`.
-
 ## Syntax
 
-```bash
+```shellscript
 suprsend template commit [<slug>] [flags]
 ```
 
@@ -34,12 +28,13 @@ suprsend template commit [<slug>] [flags]
 | `-h, --help` | Show help for the command | – |
 | `-g, --slug string` | Template slug (alternative to the positional argument) | – |
 | `--commit-message string` | Message describing the changes in this commit | – |
-| `-F, --force` | Force commit by skipping variants with errors (also skips the confirmation prompt) | – |
-| `-n, --dry-run` | Print what would be committed without making any changes | – |
+| `-F, --force` | Skip the confirmation prompt. It doesn't change what is committed. The prompt appears only in an interactive terminal; in CI or an agent's shell, the commit goes ahead without asking. | – |
+| `--skip-invalid` | Commit only the variants that pass pre-commit validation, and list the ones skipped | – |
+| `-n, --dry-run` | Report `would-commit` without calling the API. The slug, the draft and the workspace aren't checked | – |
 
 ## Example
 
-```bash
+```shellscript
 # Commit a template in the staging workspace
 suprsend template commit order-shipped
 
@@ -49,15 +44,26 @@ suprsend template commit order-shipped --commit-message "Fix Hindi variant subje
 # Commit in production
 suprsend template commit order-shipped --workspace production
 
-# Commit in production, skipping variants with errors
-suprsend template commit order-shipped --workspace production --force
+# Commit in production, only the variants that pass validation
+suprsend template commit order-shipped --workspace production --skip-invalid
 ```
+
+## What commit does
+
+- **Goes live at once:** all notifications triggered after the commit use the new content across all channel variants.
+- **Dashboard equivalent:** this is the CLI equivalent of clicking **Commit** in the template editor on the dashboard.
+- **Workspace draft:** unlike `template push --commit`, `commit` doesn't read your local files or `.suprsend-state.json`. It publishes whatever is in the workspace's draft, including edits someone else made in the dashboard.
+- **Result:** `committed`, or `unchanged` when the draft already matched live, so re-running a commit is safe.
+
+<Warning>
+  All changed variants are committed together, and one invalid variant fails the commit. `--skip-invalid` commits only the variants that pass validation and names the skipped ones in the result line; variants with errors remain in draft. The command fails if every changed variant fails. In CLI 1.1.x, `-F` did this; it now only skips the confirmation prompt.
+</Warning>
 
 ## End-to-End Example
 
-```bash
+```shellscript
 # 1. Pull the current live version to local files
-suprsend template pull --slug order-shipped
+suprsend template pull --slug order-shipped --dir ./suprsend/templates
 
 # 2. Edit the local template files
 #    (update variant content, conditions, mock data, etc.)
@@ -71,10 +77,6 @@ suprsend template commit order-shipped --commit-message "Add Hindi variant"
 
 Or collapse push and commit into one step:
 
-```bash
+```shellscript
 suprsend template push --slug order-shipped --commit --commit-message "Add Hindi variant"
 ```
-
-<Warning>
-  Using `--force` skips validation on variants that have errors and commits the rest. Variants with errors remain in draft. Use with caution in production workspaces.
-</Warning>

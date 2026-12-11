@@ -4,6 +4,57 @@ title: "Product Updates"
 mode: "wide"
 ---
 
+<Update label="1 December 2026" tags={["CLI", "AI"]}>
+  ## SuprSend CLI 1.2.0: built for coding agents
+
+  <Note>
+    This release has breaking changes. Read [Upgrade from 1.1.x to 1.2.0](/reference/cli-migration#upgrade-from-1-1-x-to-1-2-0) before you update a script or pipeline.
+  </Note>
+
+  Most people running the SuprSend CLI aren't typing commands themselves anymore. Claude Code, Cursor or Codex runs it for them. An agent only knows what the CLI tells it, so a silent overwrite, a list cut off at 20 items, or "pushed" printed for every file leads it to the wrong answer. 1.2.0 fixes that. We tested it by having coding agents do real developer and CI/CD tasks with the CLI, then fixed everything that tripped them up.
+
+  ### Know exactly what changed
+
+  - **Clear status for every item** → Each push now reports every template, workflow, event and category as `created`, `updated`, `unchanged` or `skipped`, with totals in the summary. Commits are reported separately. CI logs and agents can tell what actually changed.
+  - **No more silent overwrites** → If someone edits a template or workflow in the dashboard after your last pull, push skips your older copy and says why, instead of replacing their work. If it changed on both sides, push fails with `api-conflict` and exit code `1`. Commit the `.suprsend-state.json` that pull writes so push can tell, and pass `--overwrite` when you do mean to replace it.
+  - **Dry runs that preview** → `push --dry-run` and `sync --dry-run` compare with the workspace and report what a real run would create, update or commit.
+  - **Lists return everything** → `workspace list`, `template list`, `workflow list` and the other list commands return every item, not just the first 20.
+
+  ### Output agents can read
+
+  - **Clean output when piped** → Results print to stdout even when there's no terminal. With `-o json`, push, pull, commit and sync return one JSON document with `ok`, `counts` and `items`, and nothing else on stdout. Errors with `-o json` come back as a single JSON error on stderr.
+  - **Exit codes that match the docs** → Every command now exits with the codes listed in the [exit-code table](/reference/cli-ci-cd#how-the-cli-behaves-in-ci), so scripts and agents can branch on them.
+  - **Errors that say what to do next** → A mistyped workspace fails before any write and suggests the closest match. "Invalid service token" names the host and where the token came from.
+  - **`-q` keeps the result** → Quiet mode hides the progress noise but still prints the outcome.
+
+  ### Safer defaults for workspaces
+
+  - **`whoami`** → Shows the active profile, host, workspace and where the token came from, without ever printing the token.
+  - **`SUPRSEND_REQUIRE_WORKSPACE=1`** → Turns a write with no workspace set into an error instead of falling back to `staging`. We recommend it for CI and shared accounts.
+  - **Clear precedence** → For the workspace, `-w` wins over `SUPRSEND_WORKSPACE`, then the profile, then `staging`. For the token, `--service-token` now wins over the env var.
+  - **Per-project profiles** → Use `--profile` or `SUPRSEND_PROFILE` to pin a profile to a project. `profile add` with `--name` and `--service-token` now creates `~/.suprsend.yaml` for you (file mode `0600`), with no prompt.
+
+  ### Smaller fixes
+
+  - `category list` now includes the category slug, which workflows, preferences and translation files use.
+  - `template push` round-trips name, description and tags, and pulled `template.json` files include `$schema`.
+  - Leaving out `enabled_channels` keeps the draft's channels, and `[]` clears them.
+  - `event pull` writes every event, not only the ones linked to a schema.
+  - `--version` works as a flag.
+  - `generate-types` accepts `-w`, no longer prints debug lines, and its help says the Python output needs pydantic. Plain TypeScript output types `date-time` fields as strings.
+  - `start-mcp-server` has been removed. Use the [hosted MCP server](/reference/mcp-overview) at `https://mcp.suprsend.com/mcp`.
+
+  ### The `suprsend-cli` skill is updated too
+
+  It now says how to install the CLI: `npm install -g suprsend` with a pinned version in CI, or Homebrew. It also includes a GitHub Actions example, so agent-written CI jobs stop failing on step one.
+
+  ```shellscript
+  npm install -g suprsend@1.2.0
+  ```
+
+  📘 [CLI overview](/reference/cli-intro) · [Installation](/reference/cli-installation) · [CLI changelog](/reference/cli-changelog)
+</Update>
+
 <Update label="1 December 2026" tags={["MCP", "AI"]}>
   ## MCP Apps: Your AI client can now show you the notification, not just describe it
 
@@ -30,6 +81,8 @@ mode: "wide"
   Try it, poke around and tell us what's useful and what's weird.
 
   📘 [MCP changelog](/reference/mcp-changelog)
+</Update>
+
 <Update label="26 November 2026" tags={["Preferences", "API"]}>
   ## Rename preference categories without breaking workflows
 
@@ -40,24 +93,6 @@ mode: "wide"
   - **Slug rules** → Lowercase letters and digits separated by a single hyphen or underscore, up to 128 characters. A sub-category slug can't be `system`, `transactional` or `promotional`.
 
   📘 See [how to rename a sub-category without changing its slug](/docs/managing-notification-categories#can-i-rename-a-sub-category-without-changing-its-slug).
-</Update>
-
-<Update label="23 November 2026" tags={["Templates", "Web Push"]}>
-  ## Set a time-to-live on web push
-
-  Web push templates now have a **TTL** setting: how long a notification stays deliverable when the user doesn't have their browser open. Once it passes, the notification is dropped instead of reaching the user late.
-
-  For example, without a short TTL, a rep who opens their browser an hour after a demo ended can still get "Your client demo starts in 15 minutes." Give the demo reminder a 15-minute TTL, and the rep won't get it once the demo has started.
-
-  <Frame>
-    <img src="/images/docs/templates-editor-web-push-ttl.png" width="500" alt="Web Push editor TTL setting turned on with Fixed selected, showing Days, Hours, Minutes and Seconds dropdowns" />
-  </Frame>
-
-  - **Fixed** → Pick a duration from 1 second to 28 days. For example, 15 minutes for a demo reminder.
-  - **Dynamic** → Take the TTL from your trigger data with a Handlebars variable like `{{starts_in}}`, so each demo reminder expires when that demo starts.
-  - **Default** → If you leave TTL off, SuprSend sets it to 1 hour.
-
-  📘 Read more in [Web Push templates](/docs/web-push-template#time-to-live-ttl).
 </Update>
 
 <Update label="23 November 2026" tags={["Templates", "Email"]}>
@@ -101,6 +136,24 @@ mode: "wide"
   Available in `@suprsend/react` 1.6.0 and `@suprsend/web-sdk` 5.5.0, with the new strings translated in `@suprsend/react-core` 2.5.0.
 
   📘 Read more in [Archive all button and banner](/docs/react-customising-feed#archive-all-button-and-banner).
+</Update>
+
+<Update label="7 November 2026" tags={["Templates", "Web Push"]}>
+  ## Set a time-to-live on web push
+
+  Web push templates now have a **TTL** setting: how long a notification stays deliverable when the user doesn't have their browser open. Once it passes, the notification is dropped instead of reaching the user late.
+
+  For example, without a short TTL, a rep who opens their browser an hour after a demo ended can still get "Your client demo starts in 15 minutes." Give the demo reminder a 15-minute TTL, and the rep won't get it once the demo has started.
+
+  <Frame>
+    <img src="/images/docs/templates-editor-web-push-ttl.png" width="500" alt="Web Push editor TTL setting turned on with Fixed selected, showing Days, Hours, Minutes and Seconds dropdowns" />
+  </Frame>
+
+  - **Fixed** → Pick a duration from 1 second to 28 days. For example, 15 minutes for a demo reminder.
+  - **Dynamic** → Take the TTL from your trigger data with a Handlebars variable like `{{starts_in}}`, so each demo reminder expires when that demo starts.
+  - **Default** → If you leave TTL off, SuprSend sets it to 1 hour.
+
+  📘 Read more in [Web Push templates](/docs/web-push-template#time-to-live-ttl).
 </Update>
 
 <Update label="30 October 2026" tags={["MCP", "AI"]}>
@@ -676,7 +729,7 @@ mode: "wide"
 
   The SuprSend CLI brings the full SuprSend surface into your terminal - every core asset (workflows, templates, schemas, events, preference categories, translations) is callable through commands that pipe cleanly into shells, scripts, and CI/CD pipelines.
 
-  ```bash
+  ```shellscript
   brew install --cask suprsend/tap/suprsend
   ```
 
@@ -699,7 +752,7 @@ mode: "wide"
 
 The SuprSend MCP server exposes full notification stack - workflows, templates, tenants, preferences, objects, delivery logs - as typed tools to Cursor, Claude, Windsurf, or any MCP client. One command to start, then prompt your way through the integration.
 
-  ```bash
+  ```shellscript
   npx suprsend start-mcp-server
   ```
 
@@ -746,7 +799,7 @@ The SuprSend MCP server exposes full notification stack - workflows, templates, 
 
   The SuprSend CLI is now published to npm. You can run any command - including the MCP server - directly with `npx`, without a separate install step. Every invocation uses the latest published release.
 
-  ```bash
+  ```shellscript
   npx suprsend --help
   npx suprsend workflow list
   npx suprsend start-mcp-server

@@ -10,16 +10,13 @@ keywords:
   - version control schema promotions
 ---
 
-Upload local schema JSON files to a workspace. Reads `<slug>/schema.json` and `<slug>/payload_schema.json` from the input directory and pushes them. By default, changes are staged as drafts. Use `--commit` to also promote to live. Pass a slug as a positional argument or via `--slug` to push a single schema. <br/>
-Any schema that fails validation will be skipped and not pushed to the workspace.
-
 ## Syntax
 
-```bash
+```shellscript
 suprsend schema push [<slug>] [flags]
 ```
 
-## Options
+## Flags
 
 | Flag | Description | Default |
 |------|-------------|---------|
@@ -28,14 +25,14 @@ suprsend schema push [<slug>] [flags]
 | `--commit-message string` | Message describing the changes being committed | – |
 | `-d, --dir string` | Directory containing schema subdirectories | `./suprsend/schemas` |
 | `-g, --slug string` | Schema slug to push (omit to push all) | – |
-| `-j, --json string` | Schema definition as a JSON object (requires `--slug`). Must be a valid JSON Schema object | – |
-| `-n, --dry-run` | Print what would be pushed without making any changes | – |
-| `-F, --force` | Skip confirmation prompt when `--commit` is set | – |
+| `-j, --json string` | Payload JSON Schema as a JSON object, used instead of `payload_schema.json`. Requires a slug (positional or `--slug`). Must be a valid JSON Schema with root type `"object"` | – |
+| `-n, --dry-run` | Check the local files as a real push does, then compare with the workspace and report what a real push would do, without changing anything. Reads only, so it needs a working token and an existing workspace | – |
+| `-F, --force` | Skip confirmation prompt when `--commit` is set. The `--commit` prompt appears only in an interactive terminal; in CI or an agent's shell, it goes ahead without asking. | – |
 
 
 ## Example
 
-```bash
+```shellscript
 # Push schemas to staging workspace (default)
 suprsend schema push
 
@@ -52,10 +49,30 @@ suprsend schema push --commit --commit-message "Commit message"
 suprsend schema push --slug order-payload --json '{"type":"object","properties":{"key":{"type":"string"}}}'
 ```
 
----
+## Local files
+
+- **Input files:** push reads `<slug>/schema.json` (name, description, and `is_enabled` if present) and `<slug>/payload_schema.json` from the input directory.
+- **One schema:** pass a slug as a positional argument or with `--slug` to push a single schema.
+- **Local check:** each payload schema is validated locally first. When pushing a directory, a schema that fails the local check is reported `failed` and the rest are still pushed.
+- **Draft and live:** changes are staged as drafts by default. Use `--commit` to also promote them to live.
+
+## What push sends
+
+Push compares each schema with the workspace's draft: name, description, JSON Schema and `is_enabled`. It sends only the schemas that differ. Each schema gets one result line on `stdout`, followed by a summary. Add `-o json` to get one JSON object with `ok`, `counts` and `items` instead.
+
+| Status | Meaning |
+|---|---|
+| `created` / `updated` | Saved as a draft. |
+| `unchanged` | The draft already matches, so nothing was sent. With `--commit`, the draft already matched live. |
+| `committed` | Promoted to live. Only with `--commit`. |
+| `failed` | Failed a local check or was rejected. |
+
+- **`is_enabled`** applies on push, without `--commit`. If `schema.json` has no `is_enabled` (or with `--json`, which never sends it), push keeps the schema's current enabled state. A new schema starts enabled.
+- **`additionalProperties`:** when `properties` is set and `additionalProperties` isn't, it counts as `false` when comparing, because that's what the API stores.
+- **Pending drafts:** if the file matches the live version while the draft has other changes, the schema is reported `unchanged` with a note, and the draft is left alone.
+- **Exit code:** `2` if every failure was a local check, else `1`. Read the items, not only the exit code.
+- **Dry run:** reports `would-create`, `would-update` or `unchanged`, or with `--commit` and nothing to send, `would-commit` when the draft differs from live. Nothing is validated by the API.
 
 <Warning>
-🚨 **Push and Commit Behavior**:
-- **Schemas not showing up in live mode?** → Check if they're linked to workflows
-- **Fix**: Update your workflow files to include the new schemas, or remove the workflow links
+**Schemas not showing up in live mode?** Check if they're linked to workflows. To fix it, update your workflow files to include the new schemas, or remove the workflow links.
 </Warning>
