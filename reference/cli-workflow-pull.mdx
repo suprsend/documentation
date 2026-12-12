@@ -11,12 +11,9 @@ keywords:
   - sync suprsend workflows in git
 ---
 
-Download workflow definitions from a workspace to local JSON files. Saves each workflow as `<slug>/workflow.json` in the output directory. Pass a slug as a positional argument or via `--slug` to pull a single workflow, or omit to pull all. <br/><br/>
-By default, pulled workflows are stored in the `suprsend/workflows/` directory, but you can change the destination using the -d flag.
-
 ## Syntax
 
-```bash
+```shellscript
 suprsend workflow pull [<slug>] [flags]
 ```
 
@@ -34,15 +31,43 @@ suprsend workflow pull [<slug>] [flags]
 ## Example
 
 ```bash
-# Pull all live workflows to current directory
-suprsend workflow pull
+# Pull all live workflows to the default directory
+suprsend workflow pull -F
 
 # Pull workflows into custom directory path
 suprsend workflow pull --dir dev-environment/workflows
 
 # Pull draft workflows from production
-suprsend workflow pull --mode draft --workspace production
+suprsend workflow pull --mode draft --workspace production --dir ./suprsend/workflows
 
 # Pull individual workflow by passing it's slug
-suprsend workflow pull --slug welcome-email
+suprsend workflow pull --slug welcome-email --dir ./suprsend/workflows
 ```
+
+In a non-interactive shell, such as CI or an AI agent, pass `--dir` or `-F`. Without either, a pull whose default directory doesn't exist fails with exit code 64.
+
+## What it prints
+
+Each pulled workflow gets one result line on `stdout`, followed by a summary. Add `-o json` to get one JSON object instead.
+
+```text
+workflow pull: workspace "staging" on management-api.suprsend.com
+pulled       workflows/deploy-failed
+pulled       workflows/quote-expiring-reminder
+Done: 2 pulled
+```
+
+## Output files
+
+The command writes one folder per workflow to `suprsend/workflows/`, or to the folder you pass with `-d`:
+
+```text
+suprsend/workflows/
+├── .suprsend-state.json
+└── <slug>/
+    └── workflow.json
+```
+
+- **`workflow.json`:** the workflow definition.
+- **`.suprsend-state.json`:** records, per API host and workspace, what each workflow looked like in the workspace's draft. The next [`workflow push`](/reference/cli-workflow-push#keep-dashboard-edits) uses it to tell what changed locally and what changed in the workspace. Commit it to Git with the workflow files.
+- **Live pulls:** to record the draft, a live pull also fetches the workspace's draft workflows.

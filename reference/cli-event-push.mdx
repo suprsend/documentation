@@ -9,16 +9,9 @@ keywords:
   - push events suprsend
 ---
 
-<Note>
-⚠️ Important: Always sync [Schema](/reference/cli-schema-push) changes before pushing Events.
-If the schema referenced in an event is not available in the target workspace, it will result in validation errors during sync.
-</Note>
-
-Push event definitions from local per-event directories to a workspace. Reads `<name>/event.json` files from the specified directory.
-
 ## Syntax
 
-```bash
+```shellscript
 suprsend event push [flags]
 ```
 
@@ -29,11 +22,11 @@ suprsend event push [flags]
 | `-h, --help` | Show help for the command | – |
 | `-d, --dir string` | Directory containing per-event subdirectories | `./suprsend/events` |
 | `-j, --json string` | Events payload as a JSON object with an `"events"` array, matching the format produced by pull | – |
-| `-n, --dry-run` | Print what would be pushed without making any changes | – |
+| `-n, --dry-run` | Compare with the workspace and report what a real push would do, without changing anything. Reads only, so it needs a working token and an existing workspace | – |
 
 ## Example
 
-```bash
+```shellscript
 # Push events from default directory
 suprsend event push
 
@@ -46,3 +39,25 @@ suprsend event push --workspace production
 # Push events inline via JSON
 suprsend event push --json '{"events":[{"name":"user_signed_up","description":"Triggered when user signs up"}]}'
 ```
+
+<Note>
+Always sync [Schema](/reference/cli-schema-push) changes before pushing events. If the schema referenced in an event isn't available in the target workspace, you get validation errors during sync.
+</Note>
+
+## What push sends
+
+- **Input files:** push reads `<name>/event.json` files from the directory.
+- **Only changes:** it compares each event with the workspace by name, description and `payload_schema`, and sends only the events that are new or differ.
+- **No draft:** events have no draft. A push takes effect at once.
+- **No rename:** changing `name` in a pulled `event.json` and pushing creates a **new** event next to the old one. Push warns when a file's `name` no longer matches its directory.
+
+<Warning>
+  An event is sent as given, not merged with what the workspace has. If `payload_schema` is left out of `event.json` or `--json`, the event's existing schema link is **removed**. Include every field you want to keep; `event pull` or `event get` shows the current ones.
+</Warning>
+
+## What it prints
+
+Each event gets one result line on `stdout`: `created`, `updated`, `unchanged` (not sent) or `failed`, followed by a summary. Add `-o json` to get one JSON object with `ok`, `counts` and `items` instead.
+
+- **Rejected events:** events the API rejects, for example because `payload_schema` names a schema that isn't live in the workspace, are listed by name and the command exits with `1`. The other events are still saved.
+- **Dry run:** with `--dry-run`, events are reported `would-create`, `would-update` or `unchanged`, and the line says when a real push would remove a schema link.

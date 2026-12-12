@@ -10,11 +10,9 @@ keywords:
   - schema types
 ---
 
-Generate typed code from trigger payload JSON schemas. Fetches schemas linked to workflows and events from a workspace and generates type definitions in the target language.
-
 ## Syntax
 
-```bash
+```shellscript
 suprsend generate-types <language> [flags]
 ```
 
@@ -23,28 +21,35 @@ suprsend generate-types <language> [flags]
 |----------|-------------|
 | `<language>` | Target language: `typescript`, `go`, `python`, `java`, `kotlin`, `swift`, `dart` |
 
-## Common Flags
+## Flags
+
+### Common flags
 
 | Flag | Description | Default |
 |------|-------------|---------|
 | `-h, --help` | Show help for the command | – |
-| `--output-file string` | Output file path for generated types | Language-specific default |
+| `--output-file string` | Output file path for generated types (all languages except Java) | Language-specific default |
 | `--mode string` | Version mode (`draft` or `live`) | `live` |
-| `--workspace string` | Workspace to get schemas from | `staging` |
+| `-w, --workspace string` | Workspace to get schemas from | `SUPRSEND_WORKSPACE`, else the profile's workspace, else `staging` |
 
-## Language-Specific Flags
+### Language-specific flags
 
 <Tabs>
   <Tab title="TypeScript">
-  Generate TypeScript type definitions from trigger payload schemas. Fetches linked schemas and generates types in a single output file. Supports Zod schema generation with `--zod`.
+  Writes all types to a single output file. Pass `--zod` to generate Zod schemas.
 
   | Flag | Description | Default |
   |------|-------------|---------|
   | `--output-file string` | Output file path | `suprsend-types.ts` |
   | `--zod` | Generate Zod schemas instead of plain TypeScript types | `false` |
+
+  Plain TypeScript output types `date-time`, `date` and `time` fields as `string`, which is what a JSON payload carries. `--zod` output coerces them to `Date`.
   </Tab>
   <Tab title="Python">
-  Generate Python type definitions from trigger payload schemas. Fetches linked schemas from the workspace and generates a single Python file with type classes. Supports Pydantic models (enabled by default).
+  Writes all type classes to a single Python file.
+
+  - **Default:** the classes are Pydantic `BaseModel`s. The generated file imports `pydantic`, so your project needs it installed.
+  - **No dependency:** pass `--pydantic=false` for plain dataclasses.
 
   | Flag | Description | Default |
   |------|-------------|---------|
@@ -52,7 +57,7 @@ suprsend generate-types <language> [flags]
   | `--pydantic` | Generate Pydantic BaseModel classes instead of plain dataclasses | `true` |
   </Tab>
   <Tab title="Go">
-  Generate Go type definitions from trigger payload schemas. Produces struct definitions in a single output file with the specified package name.
+  Writes struct definitions to a single output file, in the package you set with `--package`.
 
   | Flag | Description | Default |
   |------|-------------|---------|
@@ -60,16 +65,15 @@ suprsend generate-types <language> [flags]
   | `--package string` | Go package name for generated structs | `suprsend` |
   </Tab>
   <Tab title="Java">
-  Generate Java type definitions from trigger payload schemas. Creates one Java file per linked schema in a package directory structure. Supports Lombok annotations with `--lombok`.
+  Writes one Java file per linked schema, named `<Name>Workflow.java` or `<Name>Event.java`, in the package's folder under the current directory (the default package `suprsend.types` gives `suprsend/types/`). Java has no `--output-file`. Pass `--lombok` to add Lombok annotations.
 
   | Flag | Description | Default |
   |------|-------------|---------|
-  | `--output-file string` | Accepted but not used for Java: each type is written to `<package dir>/<TypeName>.java` | `SuprsendTypes.java` |
   | `--package string` | Java package name for generated classes | `suprsend.types` |
   | `--lombok` | Add Lombok annotations to generated classes | `false` |
   </Tab>
   <Tab title="Kotlin">
-  Generate Kotlin type definitions from trigger payload schemas. Produces data classes in a single output file with the specified package name.
+  Writes data classes to a single output file, in the package you set with `--package`.
 
   | Flag | Description | Default |
   |------|-------------|---------|
@@ -77,14 +81,14 @@ suprsend generate-types <language> [flags]
   | `--package string` | Kotlin package name for generated data classes | `suprsend` |
   </Tab>
   <Tab title="Swift">
-  Generate Swift type definitions from trigger payload schemas. Produces Codable structs in a single output file.
+  Writes Codable structs to a single output file.
 
   | Flag | Description | Default |
   |------|-------------|---------|
   | `--output-file string` | Output file path | `SuprsendTypes.swift` |
   </Tab>
   <Tab title="Dart">
-  Generate Dart type definitions from trigger payload schemas. Produces null-safe classes in a single output file.
+  Writes null-safe classes to a single output file.
 
   | Flag | Description | Default |
   |------|-------------|---------|
@@ -153,3 +157,14 @@ suprsend generate-types dart
 ```
 
 </CodeGroup>
+
+## How it works
+
+The command fetches the schemas linked to workflows and events in the workspace. It then generates type definitions for them in the target language.
+
+## Output and exit codes
+
+- **Generated types:** written to the output file.
+- **`stdout`:** only the result. That's a header, one `generated` line per type, and a summary. With `-o json`, it's one JSON object instead.
+- **Empty schemas:** the command warns about a schema with no properties, since its generated type is empty.
+- **Exit code:** if generation fails, for example on an expired token, the command exits non-zero. CLI 1.1.x exited with `0`.

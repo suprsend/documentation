@@ -9,16 +9,16 @@ keywords:
   - suprsend cli custom endpoints
 ---
 
-The [SuprSend CLI](/reference/cli-intro) works with self-hosted and BYOC deployments the same way it does with SuprSend Cloud - all commands for managing workflows, schemas, events, and categories are identical. The only difference is **how you authenticate**.
+The [SuprSend CLI](/reference/cli-intro) works with self-hosted and BYOC deployments the same way it does with SuprSend Cloud. All commands for managing workflows, schemas, events, and categories are identical. The only difference is **how you authenticate**.
 
 On SuprSend Cloud, the CLI connects to SuprSend's default API endpoints automatically. For self-hosted and BYOC deployments, your API endpoints are different (for example, `https://suprsend.internal.yourcompany.com/`), so the CLI needs to know where to connect. **Profiles** solve this by storing your custom endpoint URLs and credentials locally, so you don't have to pass them on every command.
 
 <Warning>
 **Profiles are not workspaces.** A profile stores *server connection details* (custom API endpoint URLs + credentials) for a self-hosted or BYOC deployment. A workspace (`-w staging` or `-w production`) selects a *workspace within* a SuprSend instance. They serve different purposes:
-- **Profile** → *which server* to connect to (only needed for self-hosted / BYOC)
+- **Profile** → *which server* to connect to, and with which token (for self-hosted / BYOC, or several accounts)
 - **Workspace flag (`-w`)** → *which workspace* on that server (staging, production, etc.)
 
-If you are using SuprSend Cloud (SaaS), you do not need profiles. Use [environment variables or command-line flags](/reference/cli-authentication) instead.
+On SuprSend Cloud (SaaS) with one account, you don't need profiles: use [environment variables or command-line flags](/reference/cli-authentication). Profiles help when you switch between several accounts.
 </Warning>
 
 
@@ -32,7 +32,7 @@ If you are using SuprSend Cloud (SaaS), you do not need profiles. Use [environme
 
 A profile stores your server's endpoint URLs and service token under a name you choose:
 
-```bash
+```shellscript
 suprsend profile add \
   --name production \
   --service-token "your-service-token" \
@@ -46,10 +46,16 @@ suprsend profile add \
 | `--service-token string` | Service token (required) | – |
 | `--base-url string` | Hub API endpoint for your deployment | `https://hub.suprsend.com/` |
 | `--mgmnt-url string` | Management API endpoint for your deployment | `https://management-api.suprsend.com/` |
+| `--workspace string` | Default workspace for commands run with this profile, used when `-w` and `SUPRSEND_WORKSPACE` aren't set | – |
+
+- **No prompts:** with `--name` and `--service-token`, `profile add` runs without prompts, so it works in scripts and CI. Without those flags, it asks for the values on `stdin`.
+- **Config file:** it creates the config file when there is none.
+- **Active profile:** the first profile you add becomes the active one.
+- **Existing name:** adding a profile with a name that already exists replaces it, and the command says so.
 
 You can create multiple profiles for different self-hosted deployments:
 
-```bash
+```shellscript
 suprsend profile add --name staging-server \
   --service-token "staging-token" \
   --base-url https://hub.staging.yourcompany.com/ \
@@ -65,19 +71,36 @@ suprsend profile add --name production-server \
 
 Set which profile the CLI should use for all subsequent commands:
 
-```bash
+```shellscript
 suprsend profile use --name production-server
 ```
 
 After this, every CLI command will connect to the production server's endpoints. To target a specific workspace on that server, combine with the `-w` flag:
 
-```bash
+```shellscript
 suprsend workflow list -w production
+```
+
+To use a profile for one command or one project without changing the active profile, pass `--profile` or set `SUPRSEND_PROFILE`:
+
+```bash
+suprsend --profile staging-server workflow list -w staging
+
+# Pin the profile for every command in this shell
+export SUPRSEND_PROFILE=staging-server
+```
+
+`SUPRSEND_SERVICE_TOKEN`, `SUPRSEND_MGMNT_URL` and `SUPRSEND_BASE_URL`, when set, override the profile's values.
+
+Confirm which profile and host the CLI will use, and that the token works on it:
+
+```shellscript
+suprsend whoami -w production --check
 ```
 
 ## Manage Profiles
 
-```bash
+```shellscript
 suprsend profile list
 
 suprsend profile modify --name production-server --service-token "new-token"
@@ -89,12 +112,13 @@ suprsend profile remove --name old-staging-server
 |---------|-------------|
 | `profile list` | List all configured profiles and see which one is active |
 | `profile add` | Add a new profile with connection details |
-| `profile modify` | Update a profile's credentials or endpoints |
-| `profile remove` | Delete a profile |
+| `profile modify` | Update a profile's credentials, endpoints or default workspace (`--workspace ""` removes it) |
+| `profile remove` | Delete a profile. Removing the active profile leaves none active, unless one is named `default`, which then becomes active. Run `profile use <name>` afterwards |
 | `profile use` | Switch the active profile |
 
-Profiles are stored in your local config file at `$HOME/.suprsend.yaml`.
+- **Output:** each `profile` command prints its result on `stdout`, so scripts can read it. Add `-o json` to get a JSON object.
+- **Storage:** profiles are stored in your local config file at `$HOME/.suprsend.yaml`. The file holds service tokens, so the CLI makes it readable only by your user account (file permissions `0600`).
 
 ## Next Steps
 
-Once your CLI is connected, refer to the [CLI documentation](/reference/cli-intro) for all available commands - managing workflows, schemas, events, categories, translations, and syncing assets across workspaces.
+Once your CLI is connected, see the [CLI documentation](/reference/cli-intro) for all available commands: managing workflows, schemas, events, categories, translations, and syncing assets across workspaces.

@@ -9,15 +9,9 @@ keywords:
   - deploy templates suprsend
 ---
 
-Push locally edited template files - including all channel variants - to a SuprSend workspace. By default, pushed changes are saved as a **draft** and do not go live until committed.
-
-Use `--commit` to push and commit in a single step, making changes live immediately.
-
-This action overwrites templates with the same slug in the workspace, or creates new ones if they do not exist.
-
 ## Syntax
 
-```bash
+```shellscript
 suprsend template push [<slug>] [flags]
 ```
 
@@ -30,12 +24,14 @@ suprsend template push [<slug>] [flags]
 | `-d, --dir string` | Directory to read template files from | `./suprsend/templates` |
 | `-c, --commit` | Commit the pushed templates to live immediately after pushing | – |
 | `--commit-message string` | Message describing the changes (used when `--commit` is set) | – |
-| `-F, --force` | Force commit by skipping variants that have errors (also skips the confirmation prompt) | – |
-| `-n, --dry-run` | Print what would be pushed without making any changes | – |
+| `-F, --force` | Skip the confirmation prompt for `--commit`. It doesn't change what is committed. The `--commit` prompt appears only in an interactive terminal; in CI or an agent's shell, it goes ahead without asking. | – |
+| `--skip-invalid` | With `--commit`: commit only the variants that pass pre-commit validation, and list the ones skipped | – |
+| `--overwrite` | Push your copy of each part even when the workspace's version changed since the last pull or push, replacing that change | – |
+| `-n, --dry-run` | Compare with the workspace and report what a real push would do, without changing anything. Reads only, so it needs a working token and an existing workspace | – |
 
 ## Example
 
-```bash
+```shellscript
 # Push all templates from the default directory as drafts
 suprsend template push
 
@@ -51,8 +47,11 @@ suprsend template push --slug order-shipped --commit
 # Push and commit with a message describing the changes
 suprsend template push --slug order-shipped --commit --commit-message "Update CTA copy for Q2 campaign"
 
-# Push to production and commit, skipping any variants with errors
-suprsend template push --workspace production --commit --force
+# Push to production and commit only the variants that pass validation
+suprsend template push --workspace production --commit --skip-invalid
+
+# Preview which templates and parts differ from production, without changing anything
+suprsend template push --workspace production --dry-run
 ```
 
 <Note>
@@ -60,5 +59,101 @@ suprsend template push --workspace production --commit --force
 </Note>
 
 <Warning>
-  Using `--force` skips validation errors on individual variants and commits the rest. Variants with errors will not be committed. Use with caution in production.
+  With `--commit`, all changed variants of a template are committed together, and one invalid variant fails the commit. `--skip-invalid` commits only the variants that pass validation and names the skipped ones in the result line. If every changed variant fails, nothing is committed and the command exits non-zero. In CLI 1.1.x, `-F` did this; it now only skips the confirmation prompt.
 </Warning>
+
+## Local files
+
+Each template lives in `<dir>/<slug>/` (default dir `./suprsend/templates`):
+
+- **`template.json`:** `$schema`, `slug`, `name`, `description`, `tags`, `enabled_channels`, and `variant_order`.
+  - `variant_order` lists variant ids in order, keyed by `<channel>` or `<channel>/<tenant_id>` for tenant-specific ordering.
+  - `slug` is informational: the directory name is the slug.
+- **`mock_data.json`:** mock data used for previews (optional). If the workspace doesn't store `recipient_distinct_id`, `actor_distinct_id` or `tenant_id` as the file sets them, push prints a warning naming the field.
+- **`<channel>/<variant_id>/variant.json`:** one directory per variant.
+- **`<channel>/_tenants/<tenant_id>/<variant_id>/variant.json`:** tenant-specific variants.
+- **Body files:** sit next to `variant.json` and are referenced from it as `"@<file>"`. Push puts their content back into the variant. The file names are:
+  - Email: `body.raw.html`, `body.raw.txt`, `body.designer.json`, `body.designer.html`, `body.designer.txt`, `body.plain_text.txt`.
+  - Slack / MS Teams block kit: `body.block.jsonnet`.
+  - MS Teams jsonnet card: `body.card.jsonnet`.
+  - Inbox: `body.md`.
+- **Body file references:** a reference must be `@` plus exactly the file name listed here for that field. Any other string (say `"@welcome.html"`) is pushed as the literal body text. A referenced file that is missing fails that template.
+- **Directory names:** the variant's channel, id and tenant are read from the fields inside `variant.json`. The directory names only have to follow the shape above.
+- **Dot files:** files and folders whose names start with a dot are ignored.
+
+From `template.json`, push sends `name`, `description`, `tags`, `enabled_channels` and `variant_order`:
+
+- A field that is missing or `null` keeps its current value in the workspace.
+- An explicit `[]` clears `enabled_channels`.
+- `"description": ""` clears the description.
+
+## What push sends
+
+A template is pushed in parts: its fields (`name`, `description`, `tags`, `enabled_channels`), each variant, mock data and variant order. Push compares each part with the workspace's draft and sends only the parts that differ.
+
+- **New templates:** push creates templates that don't exist in the workspace.
+- **No deletes:** push never deletes anything. Removing a variant directory, `mock_data.json` or a template directory locally doesn't remove it from the workspace.
+- **Deleted fields:** the workspace merges the content you send with what it stores. A field you delete from a variant file keeps its stored value, even though push reports the variant `updated`. A later `pull --mode draft` brings the field back.
+
+Each template gets one result line on `stdout`, followed by a summary:
+
+| Status | Meaning |
+|---|---|
+| `created` | The template didn't exist in the workspace. Saved as a draft. |
+| `updated` | Some parts differed. Saved as a draft. The line names the parts sent, such as `email/default` or `mock data`. |
+| `unchanged` | Nothing differed from the draft, so nothing was sent. With `--commit`, the draft already matched live. |
+| `skipped` | Every part that differs was changed in the workspace since your last pull or push, and not locally. Not sent. |
+| `committed` | Promoted to live. Only with `--commit`. |
+| `failed` | The template couldn't be read, pushed or committed. The other templates are still pushed. |
+
+Add `-o json` to get one JSON object with `ok`, `counts` and `items` instead.
+
+### Keep dashboard edits
+
+Pull and push keep a `.suprsend-state.json` file in the templates directory. It records what each part looked like at your last pull or push, per API host and workspace. Commit it to Git with the template files.
+
+- **A part changed only in the workspace** (say, a variant edited in the dashboard) isn't sent, and the result line names it. If no other part changed, the template is `skipped`. With `--commit`, the template fails instead, so nobody's draft goes live unseen.
+- **A part changed in the workspace and locally** fails the template as a conflict before anything is sent.
+- **No record for that workspace:** every part that differs is sent.
+
+When you push one template, these errors have the code `api-conflict`. When you push all templates, the error lists each failed template and its reason in `details.failures`.
+
+Say your committed `.suprsend-state.json` has a record of production from an earlier pull. A teammate fixes a typo in the `quote-expiring-reminder` email in the production dashboard, and then your release job runs `suprsend template push -w production --commit`. The push fails for that template instead of replacing the fix:
+
+```text
+template push: workspace "production" on management-api.suprsend.com
+failed       templates/quote-expiring-reminder
+Done: 1 failed
+```
+
+In CI, the error on `stderr` is one JSON object, and the command exits with `1`:
+
+```text
+{"error":"1 template(s) failed to push:\ntemplates/quote-expiring-reminder: failed to push: not committed: the workspace's draft changed since the last pull or push, and your copy didn't: email/default","code":"api-internal","details":{"failures":["templates/quote-expiring-reminder: failed to push: not committed: the workspace's draft changed since the last pull or push, and your copy didn't: email/default"]}}
+```
+
+Copy any local edits, pull the template to get the fix, reapply your edits, and commit the files and `.suprsend-state.json`:
+
+```shellscript
+suprsend template pull quote-expiring-reminder -w production --dir ./suprsend/templates
+```
+
+Or pass `--overwrite` to push your copy and replace the workspace's change.
+
+### Pending drafts and `--commit`
+
+A pull takes the live version by default, while push compares with the draft. Parts whose draft already differed from live when you pulled are someone's pending work.
+
+- **Push leaves them alone** and names them in the result line.
+- **A local edit to one** fails as a conflict.
+- **`--commit` doesn't publish them.** With nothing else to send, the template is `unchanged` and not committed. With other parts to send, it fails.
+- **Draft-only variants:** a commit publishes the whole draft. So `--commit` also fails when the workspace's draft has a variant that isn't in your files and is new or differs from live. Pull with `--mode draft` to review it, or pass `--overwrite` to commit it as it is. The result line then names it.
+
+### Dry run
+
+`--dry-run` makes the same reads and decisions as a real push and sends nothing.
+
+- **Statuses:** each template is reported `would-create`, `would-update` (naming the parts that differ), `unchanged`, `skipped`, or `failed` for a conflict or a refused `--commit`.
+- **With `--commit`:** a template with nothing to send is `would-commit` when its draft differs from live.
+- **State file:** a dry run records nothing in `.suprsend-state.json`.
+- **No validation:** variants aren't validated, so an invalid one is only caught by the real commit.
