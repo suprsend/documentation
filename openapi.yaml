@@ -98,6 +98,90 @@ components:
           description: Vendor approval entries (WhatsApp/SMS only). Returned by the variant detail endpoint, and by the variant list endpoints only when `include_content=true` is passed.
           items:
             type: object
+    Geofence:
+      type: object
+      description: A circle-shaped geofence belonging to a tenant.
+      properties:
+        tenant_id:
+          type: string
+          description: ID of the tenant that owns this geofence.
+          example: default
+        id:
+          type: string
+          description: Geofence identifier.
+          example: depot-amsterdam
+        name:
+          type: string
+          description: Display name. Max 128 characters. Defaults to the geofence ID.
+          example: Amsterdam Depot
+        geometry:
+          type: object
+          properties:
+            type:
+              type: string
+              enum: ["circle"]
+              example: circle
+            lat:
+              type: number
+              format: double
+              example: 52.3676
+            lng:
+              type: number
+              format: double
+              example: 4.9041
+            radius_m:
+              type: number
+              description: Radius in metres (100 to 10,000; default 200).
+              example: 500
+        address:
+          type: object
+          description: Reverse-geocoded address computed from the centre coordinates. Read-only; recomputed when the centre moves.
+          properties:
+            formatted:
+              type: string
+              example: "Damrak 1, 1012 LG Amsterdam, Netherlands"
+            city:
+              type: string
+              example: Amsterdam
+            region:
+              type: string
+              example: North Holland
+            country:
+              type: string
+              example: NL
+            postal_code:
+              type: string
+              example: "1012 LG"
+        approx_users:
+          type: integer
+          description: Approximate number of users currently inside the geofence. Refreshed by a scheduled job, not live.
+          example: 3
+        approx_users_at:
+          type: string
+          format: date-time
+          description: Timestamp when `approx_users` was last refreshed.
+          example: "2026-12-17T14:00:00.000000Z"
+        tags:
+          type: array
+          items:
+            type: string
+          example: ["depot", "eu"]
+        properties:
+          type: object
+          description: Custom key-value data. Max 4 KB.
+          example: { "region": "EMEA" }
+        is_active:
+          type: boolean
+          description: Whether the geofence is active.
+          example: true
+        created_at:
+          type: string
+          format: date-time
+          example: "2026-12-17T12:42:35.750177Z"
+        updated_at:
+          type: string
+          format: date-time
+          example: "2026-12-17T12:42:35.749998Z"
     Workflow:
       type: object
       properties:
@@ -24102,6 +24186,793 @@ paths:
           $ref: '#/components/responses/NotFoundError'
 
   # ===== Template Variant Schema =====
+
+  # ===== GEOFENCES =====
+
+  /v1/tenant/{tenant_id}/geofence/{geofence_id}/:
+    post:
+      summary: Upsert Geofence
+      security:
+        - BearerAuth: []
+      description: |
+        Create a new geofence or update an existing one. This is an upsert: if the geofence ID does not exist under the tenant, a new geofence is created (201); if it already exists, only the fields you send are updated (202).
+
+        There is no separate POST on the collection (`/v1/tenant/{tenant_id}/geofence/`) and no PATCH. Both return 405.
+      operationId: upsert-geofence
+      tags:
+        - Geofences
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the tenant that owns this geofence. The same geofence ID can exist in different tenants; they are separate geofences.
+        - name: geofence_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Your identifier for the geofence. Used in workflow `geofence_match.geofences` and in log entries.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                  description: Display name for the geofence. Max 128 characters. Defaults to the geofence ID if not provided.
+                  maxLength: 128
+                  example: Amsterdam Depot
+                geometry:
+                  type: object
+                  description: Shape of the geofence. Only `circle` is supported.
+                  required:
+                    - type
+                    - lat
+                    - lng
+                  properties:
+                    type:
+                      type: string
+                      enum: ["circle"]
+                      description: Shape type. Only `circle` is supported.
+                      example: circle
+                    lat:
+                      type: number
+                      format: double
+                      description: Latitude of the centre. Must be between -90 and 90.
+                      example: 52.3676
+                    lng:
+                      type: number
+                      format: double
+                      description: Longitude of the centre. Must be between -180 and 180.
+                      example: 4.9041
+                    radius_m:
+                      type: number
+                      description: Radius in metres. 100 to 10,000. Defaults to 200 when not provided.
+                      minimum: 100
+                      maximum: 10000
+                      default: 200
+                      example: 500
+                tags:
+                  type: array
+                  items:
+                    type: string
+                  description: "Tags for grouping geofences. Used in workflow geofence_match with match set to tags."
+                  example: ["depot", "eu"]
+                properties:
+                  type: object
+                  description: Custom key-value data. Nesting is allowed. Max 4 KB.
+                  example: { "region": "EMEA", "capacity": 40 }
+                is_active:
+                  type: boolean
+                  description: Whether the geofence is active. Inactive geofences fire no events. Users inside a deactivated geofence are removed with no exit event. Defaults to `true` on creation.
+                  default: true
+                  example: true
+            examples:
+              Create:
+                summary: Create a depot geofence
+                value:
+                  name: Amsterdam Depot
+                  geometry:
+                    type: circle
+                    lat: 52.3676
+                    lng: 4.9041
+                    radius_m: 500
+                  tags: ["depot", "eu"]
+                  properties:
+                    region: EMEA
+                    capacity: 40
+              Update name only:
+                summary: Update only the name (other fields unchanged)
+                value:
+                  name: Amsterdam Depot (North)
+      responses:
+        '201':
+          description: Geofence created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Geofence'
+              example:
+                tenant_id: default
+                id: depot-amsterdam
+                name: Amsterdam Depot
+                geometry:
+                  type: circle
+                  lat: 52.3676
+                  lng: 4.9041
+                  radius_m: 500
+                address:
+                  formatted: "Damrak 1, 1012 LG Amsterdam, Netherlands"
+                  city: Amsterdam
+                  region: North Holland
+                  country: NL
+                  postal_code: "1012 LG"
+                approx_users: 0
+                approx_users_at: "2026-12-17T12:42:35.749838Z"
+                tags: ["depot", "eu"]
+                properties:
+                  region: EMEA
+                  capacity: 40
+                is_active: true
+                created_at: "2026-12-17T12:42:35.750177Z"
+                updated_at: "2026-12-17T12:42:35.749998Z"
+        '202':
+          description: Geofence updated. Only the fields you sent are changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Geofence'
+        '400':
+          description: Validation error. Returned when geometry values are out of range, name exceeds 128 characters, the tenant already has 1,000 geofences, or properties exceed 4 KB.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 400
+                  error_code:
+                    type: string
+                    example: error
+                  type:
+                    type: string
+                    example: ValidationError
+                  message:
+                    type: string
+                    example: "at most 1000 geofences per tenant"
+                  detail:
+                    type: object
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '404':
+          description: Tenant not found.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 404
+                  error_code:
+                    type: string
+                    example: not_found
+                  type:
+                    type: string
+                    example: NotFoundError
+                  message:
+                    type: string
+                    example: "tenant 'unknown_tenant' not found"
+    get:
+      summary: Get Geofence
+      security:
+        - BearerAuth: []
+      description: Retrieve a single geofence by its ID within a tenant.
+      operationId: get-geofence
+      tags:
+        - Geofences
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the tenant that owns this geofence.
+        - name: geofence_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the geofence to retrieve.
+      responses:
+        '200':
+          description: Geofence found.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Geofence'
+              example:
+                tenant_id: default
+                id: depot-amsterdam
+                name: Amsterdam Depot
+                geometry:
+                  type: circle
+                  lat: 52.3676
+                  lng: 4.9041
+                  radius_m: 500
+                address:
+                  formatted: "Damrak 1, 1012 LG Amsterdam, Netherlands"
+                  city: Amsterdam
+                  region: North Holland
+                  country: NL
+                  postal_code: "1012 LG"
+                approx_users: 3
+                approx_users_at: "2026-12-17T14:00:00.000000Z"
+                tags: ["depot", "eu"]
+                properties:
+                  region: EMEA
+                  capacity: 40
+                is_active: true
+                created_at: "2026-12-17T12:42:35.750177Z"
+                updated_at: "2026-12-17T12:42:35.749998Z"
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '404':
+          description: Geofence or tenant not found.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 404
+                  error_code:
+                    type: string
+                    example: not_found
+                  message:
+                    type: string
+                    example: "geofence 'depot-amsterdam' not found"
+    delete:
+      summary: Delete Geofence
+      security:
+        - BearerAuth: []
+      description: |
+        Delete a geofence. Returns 204 on success.
+
+        Returns 409 `GeofenceInUse` when a live, enabled workflow names this geofence by ID in its `geofence_match.geofences` list. The response includes the blocking workflows. Workflows that match on `all` geofences or by tag filters do not block deletion. A draft-only or disabled workflow does not block deletion either.
+      operationId: delete-geofence
+      tags:
+        - Geofences
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the tenant that owns this geofence.
+        - name: geofence_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the geofence to delete.
+      responses:
+        '204':
+          description: Geofence deleted.
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '404':
+          description: Geofence or tenant not found.
+        '409':
+          description: Geofence is in use by one or more live, enabled workflows.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: integer
+                    example: 409
+                  error_code:
+                    type: string
+                    example: error
+                  type:
+                    type: string
+                    example: GeofenceInUse
+                  message:
+                    type: string
+                  detail:
+                    type: object
+                    properties:
+                      message:
+                        type: string
+                        example: "geofence is selected by workflows"
+                      workflows:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            slug:
+                              type: string
+                              example: truck-arrived-at-depot
+                            name:
+                              type: string
+                              example: Truck arrived at depot
+              example:
+                code: 409
+                error_code: error
+                type: GeofenceInUse
+                message: '{"message": "geofence is selected by workflows", "workflows": [{"slug": "truck-arrived-at-depot", "name": "Truck arrived at depot"}]}'
+                detail:
+                  message: "geofence is selected by workflows"
+                  workflows:
+                    - slug: truck-arrived-at-depot
+                      name: Truck arrived at depot
+
+  /v1/tenant/{tenant_id}/geofence/{geofence_id}/approx_users/:
+    get:
+      summary: Recount Users Inside Geofence
+      security:
+        - BearerAuth: []
+      description: |
+        Triggers a recount of users currently inside this geofence and returns the updated count.
+        The `approx_users` value on the geofence object is refreshed by a scheduled job; this endpoint recalculates it on demand.
+      operationId: recount-geofence-users
+      tags:
+        - Geofences
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The tenant the geofence belongs to.
+        - name: geofence_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The geofence ID.
+      responses:
+        '200':
+          description: Recount result.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  approx_users:
+                    type: integer
+                    description: Number of users currently inside this geofence.
+                    example: 0
+                  approx_users_at:
+                    type: string
+                    format: date-time
+                    description: Timestamp of this recount.
+                    example: "2026-12-17T14:16:02.940867Z"
+        '404':
+          description: Geofence or tenant not found.
+
+  /v1/tenant/{tenant_id}/geofence/:
+    get:
+      summary: List Geofences
+      security:
+        - BearerAuth: []
+      description: |
+        List geofences for a tenant with optional filters. Default limit is 10.
+
+        The `search` parameter matches against geofence name, ID, and address.
+      operationId: list-geofences
+      tags:
+        - Geofences
+      parameters:
+        - name: tenant_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: ID of the tenant.
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Search term. Matches geofence name, ID, and address.
+          example: depot
+        - name: tag
+          in: query
+          required: false
+          schema:
+            type: array
+            items:
+              type: string
+          description: Filter by one or more tags (repeatable).
+          example: ["depot"]
+        - name: is_active
+          in: query
+          required: false
+          schema:
+            type: boolean
+          description: Filter by active status.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+          description: Max results per page. Default 10.
+        - name: offset
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 0
+          description: Number of results to skip for pagination.
+      responses:
+        '200':
+          description: Geofence list.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  meta:
+                    type: object
+                    properties:
+                      count:
+                        type: integer
+                        description: Total number of geofences matching the filters.
+                        example: 15
+                      limit:
+                        type: integer
+                        example: 10
+                      offset:
+                        type: integer
+                        example: 0
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Geofence'
+              example:
+                meta:
+                  count: 15
+                  limit: 10
+                  offset: 0
+                results:
+                  - tenant_id: default
+                    id: depot-amsterdam
+                    name: Amsterdam Depot
+                    geometry:
+                      type: circle
+                      lat: 52.3676
+                      lng: 4.9041
+                      radius_m: 500
+                    address:
+                      formatted: "Damrak 1, 1012 LG Amsterdam, Netherlands"
+                      city: Amsterdam
+                      region: North Holland
+                      country: NL
+                      postal_code: "1012 LG"
+                    approx_users: 3
+                    approx_users_at: "2026-12-17T14:00:00.000000Z"
+                    tags: ["depot", "eu"]
+                    properties:
+                      region: EMEA
+                      capacity: 40
+                    is_active: true
+                    created_at: "2026-12-17T12:42:35.750177Z"
+                    updated_at: "2026-12-17T12:42:35.749998Z"
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '404':
+          description: Tenant not found.
+
+  # ===== LOCATION =====
+
+  /v1/user/{distinct_id}/location/:
+    post:
+      summary: Send Location
+      security:
+        - BearerAuth: []
+      description: |
+        Send a GPS location point for a user. SuprSend checks the point against the user's tenant geofences on the server and fires `$GEOFENCE_ENTERED` or `$GEOFENCE_EXITED` events when a boundary is crossed.
+
+        Always returns 202 on a valid request. Validation results (stale point, low accuracy, rate-limited, unknown tenant) appear only in [Request logs](/docs/request-logs), not in the response. One point per call; an array body returns 400.
+      operationId: send-location
+      tags:
+        - Location
+      parameters:
+        - name: distinct_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique identifier of the user.
+        - name: tenant_id
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Tenant to check geofences against. If omitted, the point goes to the default tenant. A `tenant_id` in the request body is ignored.
+          example: default
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - lat
+                - lng
+                - accuracy_m
+                - recorded_at
+              properties:
+                lat:
+                  type: number
+                  format: double
+                  description: Latitude. Must be between -90 and 90.
+                  example: 52.3676
+                lng:
+                  type: number
+                  format: double
+                  description: Longitude. Must be between -180 and 180.
+                  example: 4.9041
+                accuracy_m:
+                  type: number
+                  description: GPS accuracy in metres. Points with `accuracy_m` above 500 are dropped. Required.
+                  example: 15
+                recorded_at:
+                  type: string
+                  format: date-time
+                  description: ISO 8601 timestamp when the point was recorded. Points older than 10 minutes are dropped as stale. Required.
+                  example: "2026-12-17T12:42:36.440Z"
+                device_id:
+                  type: string
+                  description: Device identifier. Optional; backend callers can leave it out.
+                  example: device-abc-123
+                permission:
+                  type: string
+                  enum: ["always", "while_using"]
+                  description: Location permission level granted by the user. Optional.
+                  example: always
+                precision:
+                  type: string
+                  description: Location precision. Android values `fine`, `coarse`, `none`; iOS values `full`, `reduced`. Optional.
+                  example: fine
+            examples:
+              Send a point:
+                summary: Send a GPS point for a user
+                value:
+                  lat: 52.3676
+                  lng: 4.9041
+                  accuracy_m: 15
+                  recorded_at: "2026-12-17T12:42:36.440Z"
+                  device_id: device-abc-123
+                  permission: always
+                  precision: fine
+      responses:
+        '202':
+          description: Point accepted for processing. This does not mean the point triggered a geofence event; check Request logs for details.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: success
+                  message_id:
+                    type: string
+                    example: a46ae6dd-9b54-4751-b01f-ef49bee3fadc
+              example:
+                status: success
+                message_id: a46ae6dd-9b54-4751-b01f-ef49bee3fadc
+        '400':
+          description: Validation error. Returned when required fields are missing, lat/lng are out of range, or the body is an array.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: error
+                  error:
+                    type: object
+                    properties:
+                      message:
+                        type: string
+                      type:
+                        type: string
+                        example: bad_request
+              examples:
+                Missing accuracy_m:
+                  value:
+                    status: error
+                    error:
+                      message: "Missing required keys: accuracy_m"
+                      type: bad_request
+                Missing recorded_at:
+                  value:
+                    status: error
+                    error:
+                      message: "Missing required keys: recorded_at"
+                      type: bad_request
+                Invalid lat:
+                  value:
+                    status: error
+                    error:
+                      message: "Invalid values: lat must be a number between -90 and 90"
+                      type: bad_request
+                Array body:
+                  value:
+                    status: error
+                    error:
+                      message: "Request body must be a JSON object"
+                      type: bad_request
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+    delete:
+      summary: Clear Location
+      security:
+        - BearerAuth: []
+      description: |
+        Clear a user's location state. This removes the user from all geofences they are inside, without firing exit events. A `$GEOFENCE_STATE_EXPIRED` event is logged instead.
+
+        Also clears the workflow cooldown for that user. If the user enters the same geofence again after a clear, the workflow can run again even if the cooldown period has not passed.
+      operationId: clear-location
+      tags:
+        - Location
+      parameters:
+        - name: distinct_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique identifier of the user.
+        - name: tenant_id
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Tenant to clear location for. If omitted, clears for the default tenant.
+          example: default
+      responses:
+        '204':
+          description: Location cleared.
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
+        '404':
+          description: User not found.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: error
+                  error:
+                    type: object
+                    properties:
+                      message:
+                        type: string
+                        example: "user not found"
+                      type:
+                        type: string
+                        example: not_found
+
+  /v1/user/{distinct_id}/geofence:
+    get:
+      summary: Get User Geofences
+      security:
+        - BearerAuth: []
+      description: |
+        List the geofences a user is currently inside. Returns an empty `results` array if the user is not inside any geofence.
+      operationId: get-user-geofences
+      tags:
+        - Location
+      parameters:
+        - name: distinct_id
+          in: path
+          required: true
+          schema:
+            type: string
+          description: Unique identifier of the user.
+        - name: tenant_id
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Filter by tenant. If omitted, returns geofences across all tenants.
+          example: default
+      responses:
+        '200':
+          description: List of geofences the user is inside.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        geofence_id:
+                          type: string
+                          description: ID of the geofence.
+                          example: depot-amsterdam
+                        tenant_id:
+                          type: string
+                          description: Tenant that owns the geofence.
+                          example: default
+                        name:
+                          type: string
+                          description: Display name of the geofence.
+                          example: Amsterdam Depot
+                        geometry:
+                          type: object
+                          properties:
+                            type:
+                              type: string
+                              example: circle
+                            lat:
+                              type: number
+                              example: 52.3676
+                            lng:
+                              type: number
+                              example: 4.9041
+                            radius_m:
+                              type: number
+                              example: 500
+                        address:
+                          type: object
+                          properties:
+                            formatted:
+                              type: string
+                            city:
+                              type: string
+                            region:
+                              type: string
+                            country:
+                              type: string
+                            postal_code:
+                              type: string
+                        tags:
+                          type: array
+                          items:
+                            type: string
+                          example: ["depot", "eu"]
+                        entered_at:
+                          type: string
+                          format: date-time
+                          description: Timestamp when the user entered the geofence.
+                          example: "2026-12-17T12:42:36.440Z"
+              example:
+                results:
+                  - geofence_id: depot-amsterdam
+                    tenant_id: default
+                    name: Amsterdam Depot
+                    geometry:
+                      type: circle
+                      lat: 52.3676
+                      lng: 4.9041
+                      radius_m: 500
+                    address:
+                      formatted: "Damrak 1, 1012 LG Amsterdam, Netherlands"
+                      city: Amsterdam
+                      region: North Holland
+                      country: NL
+                      postal_code: "1012 LG"
+                    tags: ["depot", "eu"]
+                    entered_at: "2026-12-17T12:42:36.440Z"
+        '401':
+          $ref: '#/components/responses/AuthenticationError'
 
 x-readme:
   headers: []
