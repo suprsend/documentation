@@ -63,40 +63,75 @@ This hook contains the SuprSend client instance and has all the methods like pre
 
 ## Location
 
-When [geofencing](/docs/geofence) is enabled, use `setLocation` on the SuprSend client to send GPS points. Your app tracks location itself (requesting permission, registering for background updates) and passes each point to the SDK, which sends it to SuprSend.
+Use `useSuprSendLocation()` to send the user's GPS location to SuprSend for [server-side geofence detection](/docs/geofence). The location is recorded against the active tenant (the `tenantId` passed to `SuprSendExpoProvider`), or against the `default` tenant if none is set.
+
+The SDK does not read the device location itself. Get it with any library, for example [`expo-location`](https://docs.expo.dev/versions/latest/sdk/location/):
 
 ```tsx
-const suprsend = useSuprSendClient();
+import { useEffect } from "react";
+import * as Location from "expo-location";
+import { useAuthenticateUser, useSuprSendLocation } from "@suprsend/expo-sdk";
 
-suprsend.user.setLocation({
-  lat: 51.5074,
-  lng: -0.1278,
-  accuracy_m: 15,
-  recorded_at: new Date().toISOString(),
-  tenantId: "default",
-  permission: "always",
-  precision: "fine",
-});
+function LocationTracker() {
+  const { setLocation } = useSuprSendLocation();
+  const { authenticatedUser } = useAuthenticateUser();
+
+  useEffect(() => {
+    if (!authenticatedUser) return;
+
+    (async () => {
+      const foreground = await Location.requestForegroundPermissionsAsync();
+      if (foreground.status !== "granted") return;
+
+      const background = await Location.getBackgroundPermissionsAsync();
+      const position = await Location.getCurrentPositionAsync();
+
+      const response = await setLocation({
+        lat: position.coords.latitude,
+        lng: position.coords.longitude,
+        accuracy_m: position.coords.accuracy ?? 0,
+        recorded_at: new Date(position.timestamp).toISOString(),
+        permission: background.status === "granted" ? "always" : "while_using",
+        precision: foreground.android?.accuracy,
+      });
+
+      if (response.status === "error") {
+        console.error(response.error);
+      }
+    })();
+  }, [authenticatedUser, setLocation]);
+
+  return null;
+}
 ```
+
+Call `setLocation` only after the user is identified (`authenticatedUser` from `useAuthenticateUser()` is set). Before that it returns a `validation_error` response without making a request.
 
 <CodeGroup>
   ```ts TypeDef
-  interface SetLocationParams {
-    lat: number;          // Latitude (-90 to 90)
-    lng: number;          // Longitude (-180 to 180)
-    accuracy_m: number;   // GPS accuracy in metres (required; above 500 is dropped)
-    recorded_at: string;  // ISO 8601 timestamp (required; older than 10 min is dropped)
-    tenantId?: string;    // Tenant to check geofences against (default tenant if omitted)
-    permission?: string;  // "always" | "while_using"
-    precision?: string;   // Android: "fine" | "coarse" | "none"; iOS: "full" | "reduced"
+  useSuprSendLocation(): {
+    setLocation: (location: LocationPayload) => Promise<SuprSendApiResponse>;
+  };
+
+  interface LocationPayload {
+    lat: number;           // Latitude (-90 to 90)
+    lng: number;           // Longitude (-180 to 180)
+    accuracy_m: number;    // GPS accuracy in metres (required; above 500 is dropped)
+    recorded_at?: string;  // ISO 8601 timestamp (defaults to now; older than 10 min is dropped)
+    permission?: string;   // "always" | "while_using" | "granted" | "denied" | "restricted" | "prompt" | "unknown"
+    precision?: string;    // Android: "fine" | "coarse"; iOS: "fullAccuracy" | "reducedAccuracy"
   }
   ```
 </CodeGroup>
 
 <Note>
+  Use `useSuprSendLocation()` in Expo rather than `useSuprSendClient().user.setLocation()`. The client method stores its device ID in `localStorage`, which React Native doesn't have, so it would send a different `device_id` on every call. `useSuprSendLocation()` sends the same device ID that push token registration uses.
+</Note>
+
+<Note>
   The SDK does **not** queue offline points. A point sent while the device is offline is lost. The SDK does not detect geofences on the phone -- all detection is server-side.
 </Note>
 
-See [Geofencing](/docs/geofence) for the full flow: creating geofences, building workflows, and understanding the events.
+See [Geofences](/docs/geofence) for the full flow: creating geofences, building workflows, and understanding the events.
 
 ***

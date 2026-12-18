@@ -1,0 +1,49 @@
+---
+title: "Migration Guide"
+description: "Migrate from @suprsend/expo-sdk 0.0.x to v1 — tenant scoping, location, and breaking changes."
+---
+
+## Migrating to v1 from v0.0.x
+
+v1 moves to `@suprsend/react-core` 2.x (which uses `@suprsend/web-sdk` 5.x), adds tenant scoping for multi-tenant workspaces, and adds `useSuprSendLocation()`.
+
+If your workspace doesn't use multiple tenants and your app doesn't use Inbox, your existing integration keeps working without code changes.
+
+### Inbox
+
+Inbox (`SuprSendFeedProvider`, `useFeedClient`, `useFeedData`, `useFeed`) isn't supported in v1. If your app uses it, stay on 0.0.4 until Inbox support for Expo is released.
+
+### Tenant scoping
+
+Skip this section if your workspace doesn't use multiple tenants, i.e. if you don't pass a tenant ID in the `userToken` JWT payload.
+
+Pass `tenantId` to `SuprSendExpoProvider`. The user's events, preferences, push token and location are then scoped to that tenant.
+
+```tsx
+<SuprSendExpoProvider
+  publicApiKey={process.env.SUPRSEND_PUBLIC_KEY!}
+  distinctId={currentUser.id}
+  userToken={currentUser.suprsendToken}
+  tenantId={activeTenantId}
+  pushTokenActionOnTenantChange="move"
+  tenantChangeHandler={({ tenantId, response }) => {
+    if (response.status === "error") {
+      // tenant was not switched, the previous tenant is still active
+    }
+  }}
+>
+  <RootNavigator />
+</SuprSendExpoProvider>
+```
+
+<Warning>
+  Whichever tenant you pass must be included in `scope.tenant_id` of the [userToken](/docs/client-authentication#enhanced-security-mode-with-signed-user-token), else the server returns a scoping error.
+</Warning>
+
+**Switching tenants:** Change the `tenantId` prop. Don't call `useSuprSendClient().changeTenant()` directly -- it switches the tenant but doesn't apply `pushTokenActionOnTenantChange` to the native push token, and `tenantChangeHandler` isn't called.
+
+**Choosing `pushTokenActionOnTenantChange`:** With the default `none`, the push token stays on the tenant it was registered under. After a switch, the new tenant can't send push to the device until the token is registered again on the next app start or when you call `registerPushNotification()`. Use `copy` to let both tenants send push, or `move` to keep only the active tenant.
+
+### Location
+
+v1 adds `useSuprSendLocation()` for [server-side geofence detection](/docs/geofence). See the [Location section](/docs/expo-integration#location) of the integration guide.
