@@ -1,0 +1,345 @@
+---
+title: "Geofences"
+description: "Send notifications when a user enters or leaves a place, using server-side geofence detection with no per-device fence limit."
+---
+
+Geofencing lets you trigger workflows when a user's GPS location crosses a geofence boundary. Your app or backend sends location points to SuprSend; SuprSend checks them against circle-shaped geofences on the server and fires `$GEOFENCE_ENTERED` or `$GEOFENCE_EXITED` events that start workflows.
+
+Detection happens server-side, not on the phone. This means there is no per-device fence limit (iOS caps OS region monitoring at 20), a tenant can have up to 1,000 geofences, and edits to a geofence take effect from the user's next point with no SDK update. The trade-off is that your app must track location itself and send points to SuprSend -- detection depends on how often the app sends points.
+
+<Note>
+  Geofencing is available as part of the Enterprise plan or as a Business plan add-on. It is off by default and must be enabled for your account. Contact support@suprsend.com to enable it.
+</Note>
+
+<Frame caption="Geofences page on accounts without geofencing enabled">
+  <img src="/images/geofence-locked-without-plan.png" />
+</Frame>
+
+## How it works
+
+```mermaid
+%%{init: {'theme':'base','themeVariables':{'fontSize':'14px','fontFamily':'ui-sans-serif, system-ui, sans-serif','lineColor':'#9a9a9a','edgeLabelBackground':'transparent'},'flowchart':{'padding':14,'nodeSpacing':40,'rankSpacing':40}}}%%
+flowchart LR
+    A["App sends<br/>GPS point"] --> B["SuprSend<br/>checks geofences"]
+    B --> C{Inside a<br/>geofence?}
+    C --> D["$GEOFENCE_ENTERED<br/>event"]
+    C --> E["$GEOFENCE_EXITED<br/>event"]
+    C --> F["Point logged,<br/>no event"]
+    D --> G["Workflow<br/>runs"]
+    E --> G
+
+    classDef s1 fill:transparent,stroke:#d9d9d9,stroke-width:1.4px;
+    classDef s2 fill:transparent,stroke:#b0b0b0,stroke-width:1.4px;
+    classDef s3 fill:transparent,stroke:#8a8a8a,stroke-width:1.4px;
+    class A s1;
+    class B,C s2;
+    class D,E,F,G s3;
+```
+
+1. You create geofences (circles on a map) under a tenant, each with a centre, radius, and optional tags.
+2. You build a workflow with a **Geofence Entry** or **Geofence Exit** trigger.
+3. Your app or backend sends GPS points to the [Send Location API](/reference/send-location) whenever the user moves.
+4. SuprSend checks each point against the tenant's active geofences and fires events when a boundary is crossed.
+5. Matching workflows run and deliver notifications.
+
+## Set it up
+
+<Steps>
+  <Step title="Create a geofence">
+    Create geofences in the dashboard (**Geofences** page) or via the API. Each geofence belongs to a tenant and has a centre (lat/lng), a radius (100 m to 10,000 m, default 200 m), and optional tags.
+
+    <Frame caption="Geofences list view with search, tags, users inside count, and status toggles">
+      <img src="/images/geofence-list-view.png" />
+    </Frame>
+
+    <Frame caption="Creating a geofence with a map, address search, radius, and tags">
+      <img src="/images/geofence-new-geofence-form.png" />
+    </Frame>
+
+    ```bash
+    curl -X POST "https://hub.suprsend.com/v1/tenant/default/geofence/store-london/" \
+      --header 'Authorization: Bearer __YOUR_API_KEY__' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "name": "London Store",
+        "geometry": {
+          "type": "circle",
+          "lat": 51.5074,
+          "lng": -0.1278,
+          "radius_m": 300
+        },
+        "tags": ["store", "uk"]
+      }'
+    ```
+
+    ```json
+    {
+      "tenant_id": "default",
+      "id": "store-london",
+      "name": "London Store",
+      "geometry": { "type": "circle", "lat": 51.5074, "lng": -0.1278, "radius_m": 300 },
+      "address": {
+        "formatted": "Westminster, London, England, UK",
+        "city": "London",
+        "region": "England",
+        "country": "GB",
+        "postal_code": "SW1A"
+      },
+      "approx_users": 0,
+      "approx_users_at": "2026-12-17T12:42:35.749838Z",
+      "tags": ["store", "uk"],
+      "properties": {},
+      "is_active": true,
+      "created_at": "2026-12-17T12:42:35.750177Z",
+      "updated_at": "2026-12-17T12:42:35.749998Z"
+    }
+    ```
+
+    The `address` is computed by the backend from the centre coordinates. It is read-only and recomputed when the centre moves.
+
+    See the full field reference at [Upsert Geofence](/reference/upsert-geofence).
+  </Step>
+
+  <Step title="Build a workflow with a geofence trigger">
+    In the workflow builder, add a **Geofence Entry/Exit** trigger. Configure which geofences trigger it:
+
+    - **All geofences** (`match: "all"`) -- any geofence under the tenant.
+    - **By tags** (`match: "tags"`) -- geofences matching one or more tags.
+    - **Specific geofences** (`match: "geofences"`) -- a list of geofence IDs.
+
+    Set the **cooldown** (default 6 hours). While a cooldown is active for a user + geofence pair, re-entry does not re-trigger the workflow.
+
+    <Frame caption="Trigger type selector showing Geofence Entry/Exit">
+      <img src="/images/geofence-workflow-trigger-types.png" />
+    </Frame>
+
+    <Frame caption="Geofence trigger configured with a specific geofence and 6-hour cooldown">
+      <img src="/images/geofence-workflow-trigger-specific-geofence.png" />
+    </Frame>
+  </Step>
+
+  <Step title="Send location from your app">
+    Your app tracks the user's location (using the platform's location APIs and permissions) and sends each point to SuprSend.
+
+    **From a backend or fleet system:**
+
+    ```bash
+    curl -X POST "https://hub.suprsend.com/v1/user/driver_8f3k2m/location/?tenant_id=default" \
+      --header 'Authorization: Bearer __YOUR_API_KEY__' \
+      --header 'Content-Type: application/json' \
+      --data '{
+        "lat": 51.5074,
+        "lng": -0.1278,
+        "accuracy_m": 15,
+        "recorded_at": "2026-12-17T14:30:00.000Z"
+      }'
+    ```
+
+    ```json
+    {
+      "status": "success",
+      "message_id": "a46ae6dd-9b54-4751-b01f-ef49bee3fadc"
+    }
+    ```
+
+    **From the Expo SDK:**
+
+    ```typescript
+    suprsend.user.setLocation({
+      lat: 51.5074,
+      lng: -0.1278,
+      accuracy_m: 15,
+      recorded_at: new Date().toISOString(),
+      tenantId: "default",
+      permission: "always",
+      precision: "fine",
+    });
+    ```
+
+    The endpoint always returns 202. Whether the point triggered an event, was dropped, or hit the rate limit appears only in [Request logs](/docs/request-logs).
+  </Step>
+
+  <Step title="Test and check logs">
+    Send a point inside the geofence. After a few seconds, check **Request logs** in the dashboard. You will see:
+
+    1. A `location_update` row showing the point was accepted.
+    2. A `$GEOFENCE_ENTERED` row showing the event and which workflows started.
+    3. The workflow execution log for the notification that was sent.
+
+    <Frame caption="A location_update log entry showing the accepted point">
+      <img src="/images/geofence-request-log-location-update.png" />
+    </Frame>
+
+    <Frame caption="A $GEOFENCE_ENTERED log entry with event payload">
+      <img src="/images/geofence-request-log-geofence-entered.png" />
+    </Frame>
+
+    To confirm which geofences a user is inside, call [Get User Geofences](/reference/get-user-geofences):
+
+    ```bash
+    curl "https://hub.suprsend.com/v1/user/driver_8f3k2m/geofence?tenant_id=default" \
+      --header 'Authorization: Bearer __YOUR_API_KEY__'
+    ```
+  </Step>
+</Steps>
+
+## Template variables
+
+The enter and exit events carry geofence data you can use in notification templates:
+
+| Variable | Source | Example |
+|---|---|---|
+| `{{$geofence.name}}` | Geofence name | London Store |
+| `{{$geofence.id}}` | Geofence ID | store-london |
+| `{{$geofence.tags}}` | Geofence tags | `["store", "uk"]` |
+| `{{$geofence.properties.store_code}}` | Custom property on the geofence | BH-014 |
+
+You can access any key inside `$geofence.properties` using dot notation. For example, if your geofence has `"properties": { "store_code": "BH-014", "region": "EMEA" }`, use `{{$geofence.properties.store_code}}` and `{{$geofence.properties.region}}` in your template.
+
+<Frame caption="Template editor with geofence variables rendered in a push notification preview">
+  <img src="/images/geofence-template-variables-in-push.png" />
+</Frame>
+
+## Dwell time: wait for exit before sending
+
+If you want to notify only after a user has been inside a geofence for a certain duration (dwell time), use a [Wait Until](/docs/wait-until) node after the geofence entry trigger:
+
+1. Set the trigger to **Geofence Entry**.
+2. Add a **Wait Until** node with the condition: event `$GEOFENCE_EXITED` is performed (with a matching geofence filter).
+3. Set the max wait time (for example, 30 minutes).
+4. On the **Max time** branch (user stayed inside for the full duration), add your Send node.
+5. On the **Condition** branch (user exited before the time elapsed), end the workflow.
+
+This way, only users who stayed inside the geofence for the full wait time receive the notification.
+
+<Frame caption="Wait Until node configured to wait for a geofence exit event with a 3-hour max time">
+  <img src="/images/geofence-workflow-wait-until-configured.png" />
+</Frame>
+
+## User profile: $location
+
+When geofencing is enabled and location points are sent, SuprSend sets a reserved `$location` property on the user profile:
+
+```json
+{
+  "city": "London",
+  "region": "England",
+  "country": "GB",
+  "postal_code": "SW1A"
+}
+```
+
+This is computed from GPS coordinates via reverse geocoding and updated when the user moves more than approximately 1 km. No coordinates are stored on the user profile. The property is returned by both `GET /v1/user/{distinct_id}/` and the tenant-scoped user endpoint.
+
+<Frame caption="User profile showing $location, inside geofences, and location logs">
+  <img src="/images/geofence-user-profile-location.png" />
+</Frame>
+
+## Geofence events
+
+SuprSend creates three types of geofence events:
+
+| Event | Can trigger a workflow | When |
+|---|---|---|
+| `$GEOFENCE_ENTERED` | Yes | User's point falls inside a geofence radius |
+| `$GEOFENCE_EXITED` | Yes | User's point falls beyond radius + buffer |
+| `$GEOFENCE_STATE_EXPIRED` | No | User cleared via API, or inside timeout (24 hours with no points) |
+
+A `location_update` is also logged for every point received but cannot trigger a workflow.
+
+### Entry and exit
+
+A `$GEOFENCE_ENTERED` event fires when a point falls inside a geofence's radius.
+
+A `$GEOFENCE_EXITED` event fires when a point falls beyond the radius plus a buffer. The buffer is the larger of 50 m and the point's `accuracy_m`. This prevents flickering exits at the boundary.
+
+### Point processing rules
+
+When SuprSend receives a location point, it runs through several checks before firing events.
+
+| Rule | Threshold | What happens |
+|---|---|---|
+| **Rate limit** | 1 point per minute per user | Extra points within the minute are dropped |
+| **Stale point** | `recorded_at` older than 10 minutes | Point is dropped |
+| **Low accuracy** | `accuracy_m` above 500 | Point is dropped (500 is accepted) |
+| **Repeat point** | Within 100 m of the last recorded point | Point is skipped (done by the backend) |
+| **Duplicate transition** | Same enter/exit for the same geofence within 60 seconds | No second event fires |
+
+### Inside timeout
+
+If SuprSend receives no points for a user for 24 hours, it removes the user from all geofences they are inside. No exit event fires; a `$GEOFENCE_STATE_EXPIRED` event is logged.
+
+## Understanding Request logs
+
+Location points and geofence events appear in **Request logs**. Here is what to look for.
+
+### location_update rows
+
+One row per point received. The row shows whether the point was accepted or dropped, with the reason:
+- `stale` -- the point's `recorded_at` is more than 10 minutes old
+- `low_accuracy` -- `accuracy_m` is above 500
+- `rate_limited` -- more than one point per minute for this user
+- `out_of_order` -- a newer point was already received
+- `within_100m` -- within 100 m of the user's last recorded point
+
+These are expected results, not errors. The status shows **Partial Failure** (Warning level) for dropped points, even though there is nothing to fix.
+
+### `$GEOFENCE_ENTERED` / `$GEOFENCE_EXITED` rows
+
+These show the event payload and list workflows that started. If a workflow was skipped, the reason appears (for example, `cooldown` or `workflow_paused`).
+
+### `$GEOFENCE_STATE_EXPIRED` rows
+
+Logged when a user is removed from a geofence because of a [Clear Location](/reference/clear-location) call or the 24-hour inside timeout. No exit event fires.
+
+### Exclusive tenant mapping warnings
+
+If your workspace uses exclusive tenant mapping and a point is sent for a user not mapped to the specified tenant, SuprSend logs a warning (`tenant_mismatch` or `user_not_in_tenant`). The point is still processed, but the warning appears in Request logs.
+
+## Troubleshooting
+
+<AccordionGroup>
+  <Accordion title="User is not exiting the geofence">
+    If the app stops sending points (user closes the app, loses connectivity), SuprSend cannot detect the exit. After 24 hours with no points, the inside timeout removes the user and logs a `$GEOFENCE_STATE_EXPIRED` event. No `$GEOFENCE_EXITED` event fires. Check that the app continues to send points while the user is inside the geofence.
+  </Accordion>
+
+  <Accordion title="Workflow triggered again after clearing location">
+    Calling [Clear Location](/reference/clear-location) removes the user from all geofences and also clears the workflow cooldown. If the user enters the same geofence again after a clear, the workflow runs again even if the original cooldown period has not passed. No exit event fires; `$GEOFENCE_STATE_EXPIRED` is logged instead.
+  </Accordion>
+
+  <Accordion title="User re-entered the geofence but the workflow did not run">
+    Check the cooldown. A cooldown is set per user + geofence pair (default 6 hours). While active, re-entry does not re-trigger the workflow. The skipped run appears in Request logs with reason `cooldown`. Also check that the geofence is active and the workflow is live and enabled.
+  </Accordion>
+
+  <Accordion title="Location points are being dropped">
+    Points are dropped for specific reasons visible in Request logs: `stale` (recorded more than 10 minutes ago), `low_accuracy` (accuracy above 500 m), `rate_limited` (more than 1 point per minute for the same user), `out_of_order` (a newer point was already received), or `within_100m` (within 100 m of the last recorded point). These are expected behaviours, not errors. With approximate location permission (`coarse`/`reduced`), accuracy is around 2,000 m and all points will be dropped.
+  </Accordion>
+
+  <Accordion title="Cannot delete a geofence">
+    A geofence cannot be deleted while a live, enabled workflow names it by ID in its trigger. The API returns 409 with the list of blocking workflows. Remove the geofence from those workflows first. Workflows that match on all geofences or by tags do not block deletion. Draft-only or disabled workflows do not block either.
+  </Accordion>
+
+  <Accordion title="Geofence was deactivated or deleted">
+    Setting `is_active: false` on a geofence stops it from firing events. Users currently inside are removed with no exit event. Reactivating the geofence applies from the user's next point. Deleting a geofence also removes users inside with no exit event.
+  </Accordion>
+
+  <Accordion title="Same geofence ID in different tenants">
+    The same geofence ID can exist in two different tenants. They are separate geofences with independent state. A point sent for one tenant only checks that tenant's geofences.
+  </Accordion>
+
+  <Accordion title="User inside the geofence after timeout">
+    After the 24-hour inside timeout removes a user, the next point inside the geofence triggers a new `$GEOFENCE_ENTERED` event, subject to cooldown.
+  </Accordion>
+</AccordionGroup>
+
+## API reference
+
+| Endpoint | What it does |
+|---|---|
+| [Upsert Geofence](/reference/upsert-geofence) | Create or update a geofence |
+| [Get Geofence](/reference/get-geofence) | Retrieve a single geofence |
+| [List Geofences](/reference/list-geofences) | List geofences with search and filters |
+| [Delete Geofence](/reference/delete-geofence) | Delete a geofence |
+| [Send Location](/reference/send-location) | Send a GPS point for a user |
+| [Clear Location](/reference/clear-location) | Clear a user's location and reset cooldown |
+| [Get User Geofences](/reference/get-user-geofences) | List geofences a user is inside |
