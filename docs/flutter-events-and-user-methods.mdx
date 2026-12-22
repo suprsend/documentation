@@ -1,0 +1,350 @@
+---
+title: "Events and User methods"
+description: "Track events and update user profiles from your Flutter app using SuprSend SDK methods to trigger workflows and sync user channels, properties and location."
+---
+
+Call [`SuprSend.identify`](/docs/flutter-integration#step-2-authenticate-user) first and wait for it to finish. Before that, the methods on this page return a `VALIDATION_ERROR` and send nothing.
+
+Every method on this page returns a `Future<SSResponse>`. See [API response](/docs/flutter-integration#api-response) for how to read it.
+
+## Trigger Events
+
+You can trigger events from the app to SuprSend using the `track` method. This can be used to trigger [event-based workflows](/docs/trigger-workflow#event-based-trigger).
+
+<CodeGroup>
+  ```dart syntax
+  SuprSend.track(String event, [Map<String, dynamic>? properties, TrackOptions? options])
+  ```
+
+  ```dart example
+  // A parent books a parent-teacher session from the app
+  await SuprSend.track('session_booked', {
+    'session_id': 'ses_3k9d2',
+    'teacher_name': 'Ms. Fernandes',
+    'starts_at': '2027-01-12T10:30:00-05:00',
+  });
+
+  // Attribute one event to a tenant without changing the active tenant
+  await SuprSend.track(
+    'session_booked',
+    {'session_id': 'ses_3k9d2'},
+    const TrackOptions(tenantId: 'greenfield-school'),
+  );
+  ```
+</CodeGroup>
+
+| Properties       | Description                                                                                                                                                                                                                                             |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| event\*          | Name of the event. Must not be blank.                                                                                                                                                                                                                   |
+| properties       | Event properties, used in the workflow triggered by this event. Keys starting with `$` or `ss_` are reserved and ignored.                                                                                                                              |
+| options.tenantId | Needed only when your workspace has multiple tenants/brands. Attributes this single event to that tenant. Defaults to the active tenant set in `identify` or [changeTenant](/docs/flutter-integration#change-active-tenant). Passing it here doesn't change the active tenant. |
+
+<Warning>
+  If you are passing `tenantId` in an event (or have set it via `identify` / `changeTenant`), make sure that tenant is included in the `scope.tenant_id` key while creating the [userToken](/docs/client-authentication#enhanced-security-mode-with-signed-user-token) passed during identifying user, else an error will be thrown due to scope mismatch.
+</Warning>
+
+**Returns:** `Future<SSResponse>`
+
+## Update User Profile
+
+All of these methods are on `SuprSend.user`.
+
+**Returns:** `Future<SSResponse>`
+
+### Update User channels
+
+Set user channel related information using the following methods. It's recommended to use SuprSend's Backend SDKs to set user channels instead of Client SDKs. Use these methods when the app is the only place that knows the value.
+
+<CodeGroup>
+  ```dart syntax
+  SuprSend.user.addEmail(String email)
+  SuprSend.user.removeEmail(String email)
+
+  // mobile should be as per E.164 standard: https://www.twilio.com/docs/glossary/what-e164
+  SuprSend.user.addSMS(String mobile)
+  SuprSend.user.removeSMS(String mobile)
+
+  // mobile should be as per E.164 standard
+  SuprSend.user.addWhatsapp(String mobile)
+  SuprSend.user.removeWhatsapp(String mobile)
+  ```
+
+  ```dart example
+  await SuprSend.user.addEmail('anita.rao@example.com');
+  await SuprSend.user.removeEmail('anita.rao@example.com');
+
+  await SuprSend.user.addSMS('+15555550100');
+  await SuprSend.user.removeSMS('+15555550100');
+
+  await SuprSend.user.addWhatsapp('+15555550100');
+  await SuprSend.user.removeWhatsapp('+15555550100');
+  ```
+</CodeGroup>
+
+### Slack and Microsoft Teams
+
+These methods take a map that describes the channel. Pass the same map to the `remove` method to remove it.
+
+<CodeGroup>
+  ```dart syntax
+  SuprSend.user.addSlack(Map<String, dynamic> data)
+  SuprSend.user.removeSlack(Map<String, dynamic> data)
+
+  SuprSend.user.addMSTeams(Map<String, dynamic> data)
+  SuprSend.user.removeMSTeams(Map<String, dynamic> data)
+  ```
+
+  ```dart Slack
+  // A user, by email and bot token
+  await SuprSend.user.addSlack({
+    'email': 'anita.rao@example.com',
+    'access_token': 'xoxb-XXXXXXXX',
+  });
+
+  // An incoming webhook
+  await SuprSend.user.addSlack({
+    'incoming_webhook': {'url': 'https://hooks.slack.com/services/TXXXX/BXXXX/XXXXXXX'},
+  });
+
+  await SuprSend.user.removeSlack({
+    'email': 'anita.rao@example.com',
+    'access_token': 'xoxb-XXXXXXXX',
+  });
+  ```
+
+  ```dart MS Teams
+  // A conversation
+  await SuprSend.user.addMSTeams({
+    'tenant_id': 'XXXXXXX',
+    'service_url': 'https://smba.trafficmanager.net/XXXXXXXXXX',
+    'conversation_id': 'XXXXXXXXXXXX',
+  });
+
+  // An incoming webhook
+  await SuprSend.user.addMSTeams({
+    'incoming_webhook': {'url': 'https://XXXXX.webhook.office.com/webhookb2/XXXXXXXXXX'},
+  });
+  ```
+</CodeGroup>
+
+### Push tokens
+
+Most apps don't need `addPush` and `removePush`, because the device's own token is handled for you:
+
+- **Android:** the SDK fetches this device's FCM token and attaches it to the user at `SuprSend.identify`.
+- **iOS:** `AppDelegate.swift` passes the APNs token to the native SDK, as described in [iOS Push Setup](/docs/flutter-apns-push#step-3-enable-sending-and-tracking-of-push-notifications).
+- **Both:** `SuprSend.reset()` removes this device's token from the user, unless you pass `unsubscribePush: false`.
+
+Use them only for a token you manage yourself:
+
+<CodeGroup>
+  ```dart syntax
+  // The token is an APNs token on iOS and an FCM token on Android.
+  SuprSend.user.addPush(String token)
+  SuprSend.user.removePush(String token)
+  ```
+</CodeGroup>
+
+### Update User properties
+
+`set`, `setOnce`, `increment`, `append` and `remove` each have two forms: one key with its value, or a map of several properties. Values can be a `String`, a `num`, a `bool`, or a `List` or `Map` of these.
+
+This is the list of available user update methods:
+
+<AccordionGroup>
+  <Accordion title="Set Timezone">
+    This method will set the user's timezone. Timezone value should be in [IANA timezone format](https://timeapi.io/documentation/iana-timezones).
+
+    <CodeGroup>
+      ```dart syntax
+      SuprSend.user.setTimezone(String timezone)
+      ```
+
+      ```dart example
+      await SuprSend.user.setTimezone('America/New_York');
+      ```
+    </CodeGroup>
+  </Accordion>
+
+  <Accordion title="Set Language">
+    This method will set the user's preferred language. Language value should be in [ISO 639-1 Alpha-2 format](https://gist.github.com/jrnk/8eb57b065ea0b098d571).
+
+    <CodeGroup>
+      ```dart syntax
+      SuprSend.user.setPreferredLanguage(String language)
+      ```
+
+      ```dart example
+      await SuprSend.user.setPreferredLanguage('es');
+      ```
+    </CodeGroup>
+  </Accordion>
+
+  <Accordion title="Set">
+    Set is used to set a custom user property or properties. If the property is already present, its value is replaced.
+
+    <CodeGroup>
+      ```dart syntax
+      SuprSend.user.set(String key, dynamic value)
+      SuprSend.user.set(Map<String, dynamic> properties)
+      ```
+
+      ```dart example
+      await SuprSend.user.set('child_grade', 'grade-5');
+      await SuprSend.user.set({'child_grade': 'grade-5', 'preferred_contact_time': 'evening'});
+      ```
+    </CodeGroup>
+  </Accordion>
+
+  <Accordion title="Unset">
+    This method will remove user properties. Keys starting with `$` or `ss_` are ignored, so to remove a channel use the remove channel methods above (for example, `removeEmail`).
+
+    <CodeGroup>
+      ```dart syntax
+      SuprSend.user.unset(String key)
+      SuprSend.user.unset(List<String> keys)
+      ```
+
+      ```dart example
+      await SuprSend.user.unset('preferred_contact_time');
+      await SuprSend.user.unset(['preferred_contact_time', 'child_grade']);
+      ```
+    </CodeGroup>
+  </Accordion>
+
+  <Accordion title="Append">
+    This method will add a value to the list for a given property.
+
+    <CodeGroup>
+      ```dart syntax
+      SuprSend.user.append(String key, dynamic value)
+      SuprSend.user.append(Map<String, dynamic> properties)
+      ```
+
+      ```dart example
+      await SuprSend.user.append('subscribed_clubs', 'robotics');
+      await SuprSend.user.append({'subscribed_clubs': 'robotics', 'bus_routes': 'route-12'});
+      ```
+    </CodeGroup>
+  </Accordion>
+
+  <Accordion title="Remove">
+    This method will remove a value from the list for a given property.
+
+    <CodeGroup>
+      ```dart syntax
+      SuprSend.user.remove(String key, dynamic value)
+      SuprSend.user.remove(Map<String, dynamic> properties)
+      ```
+
+      ```dart example
+      await SuprSend.user.remove('subscribed_clubs', 'robotics');
+      await SuprSend.user.remove({'subscribed_clubs': 'robotics', 'bus_routes': 'route-12'});
+      ```
+    </CodeGroup>
+  </Accordion>
+
+  <Accordion title="SetOnce">
+    This method is similar to the set method, but it only sets properties that aren't set yet. Existing values are kept.
+
+    <CodeGroup>
+      ```dart syntax
+      SuprSend.user.setOnce(String key, dynamic value)
+      SuprSend.user.setOnce(Map<String, dynamic> properties)
+      ```
+
+      ```dart example
+      await SuprSend.user.setOnce('first_login_at', '2027-01-05');
+      await SuprSend.user.setOnce({'first_login_at': '2027-01-05', 'signup_source': 'school_invite'});
+      ```
+    </CodeGroup>
+  </Accordion>
+
+  <Accordion title="Increment">
+    Add the given amount to an existing user property. If the user does not already have the associated property, the amount will be added to zero. To reduce a property, provide a negative number as the value.
+
+    <CodeGroup>
+      ```dart syntax
+      SuprSend.user.increment(String key, num value)
+      SuprSend.user.increment(Map<String, num> properties)
+      ```
+
+      ```dart example
+      await SuprSend.user.increment('sessions_booked', 1);
+      await SuprSend.user.increment({'sessions_booked': 1, 'app_opens': 1});
+      ```
+    </CodeGroup>
+  </Accordion>
+</AccordionGroup>
+
+<Note>
+  - Keys starting with `ss_` or `$` are reserved and will be ignored.
+  - The property methods throw an `ArgumentError` right away, without sending a request, when the arguments don't fit either form. For example: a key without a value, a map together with a value, a map key that isn't a `String`, or a value that isn't a number in `increment`.
+</Note>
+
+## Location
+
+When [geofencing](/docs/geofence) is enabled, use `setLocation` to send the user's location for server-side geofence detection. The location is recorded against the active tenant (set in `identify` or [changeTenant](/docs/flutter-integration#change-active-tenant)), or the `default` tenant if none is set.
+
+The SDK doesn't read the device's location or ask for the location permission. Get both from the location package your app uses and pass them in.
+
+<CodeGroup>
+  ```dart syntax
+  SuprSend.user.setLocation(UserLocation(
+    lat: double,
+    lng: double,
+    accuracyMeters: double,
+    recordedAt: DateTime?,
+    permission: LocationPermission?,
+    precision: String?,
+  ))
+  ```
+
+  ```dart example
+  // A parent's phone reports its location near the school pick-up zone
+  final response = await SuprSend.user.setLocation(UserLocation(
+    lat: 40.7128,
+    lng: -74.0060,
+    accuracyMeters: 15,
+    recordedAt: DateTime.now(),
+    permission: LocationPermission.whileUsing,
+    precision: 'fine',
+  ));
+  ```
+</CodeGroup>
+
+| Properties       | Description                                                                                                                                                                                                         |
+| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| lat\*            | Latitude, between -90 and 90.                                                                                                                                                                                       |
+| lng\*            | Longitude, between -180 and 180.                                                                                                                                                                                    |
+| accuracyMeters\* | Accuracy radius in meters, 0 or more. Locations less accurate than 500 meters are accepted but dropped by SuprSend.                                                                                                 |
+| recordedAt       | When the location was captured. Defaults to the time of the call.                                                                                                                                                   |
+| permission       | The app's location permission state: `LocationPermission.always`, `whileUsing`, `granted`, `denied`, `restricted`, `prompt` or `unknown`. Left out of the request when not passed.                                  |
+| precision        | The location precision the user granted, as the OS reports it: `fine` or `coarse` on Android, `fullAccuracy` or `reducedAccuracy` on iOS. Sent as passed, with no checks. Left out of the request when not passed. |
+
+A `lat`, `lng` or `accuracyMeters` that is out of range returns a `VALIDATION_ERROR` and nothing is sent.
+
+**Returns:** `Future<SSResponse>`
+
+<Warning>
+  If you use a `userToken`, the active tenant must be in the token's `scope.tenant_id`. Otherwise the request fails with a scope mismatch error.
+</Warning>
+
+The example app reads the device's location with the `geolocator` package in [device_location.dart](https://github.com/suprsend/suprsend-flutter-sdk/blob/main/example/lib/services/device_location.dart). `geolocator` also exports a `LocationPermission`, so import it with a prefix, as the example does.
+
+See [Geofences](/docs/geofence) for the full flow: creating geofences, building workflows, and understanding the events.
+
+## Order of calls
+
+Calls you don't `await` run in parallel, so a call made later can finish first. When the order matters, wait for the earlier call:
+
+- `identify` before any call that needs the user.
+- `reset` before identifying the next user.
+- `set` before `unset` of the same key.
+
+<CodeGroup>
+  ```dart Dart
+  await SuprSend.identify('usr_4n7q2x', userToken: jwt);
+  await SuprSend.track('session_booked', {'session_id': 'ses_3k9d2'}); // sent after identify has finished
+  ```
+</CodeGroup>

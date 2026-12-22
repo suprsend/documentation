@@ -1,0 +1,894 @@
+---
+title: "Preferences"
+description: "Build a notification preference center in your Android app with SuprSend SDK methods to fetch, display, and update user channel and category opt-ins."
+---
+
+### Pre-Requisites
+
+- Integration of [Android SDK](/docs/integrate-android-sdk), with the user [identified](/docs/integrate-android-sdk#integration)
+
+- [Configure preference categories](/docs/user-preferences#setting-up-preference-categories) on SuprSend dashboard
+
+## Understanding preference structure
+
+This is how a typical preference page will look like:
+
+<Frame>
+  <img
+    src="/images/docs/full-pref-structure.png"
+    alt="Preference page structure"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+Preference Page contains 2 sections:
+
+1. Category-level preference settings (Sections)
+
+   - [Sections](#1-1-sections)
+
+   - [Categories](#preferences-data-structure)
+
+   - [Category Channel](#preferences-data-structure)
+
+     <Frame>
+       <img
+         src="/images/docs/mobile-preferences-1.png"
+         alt="Category-level preferences"
+         style={{
+           width: "100%",
+           height: "350px",
+           objectFit: "contain",
+         }}
+       />
+     </Frame>
+
+2. [Overall Channel-level preference](#2-overall-channel-preferences)
+
+<Frame>
+  <img
+    src="/images/docs/mobile-preferences-2.png"
+    alt="Overall channel-level preferences"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+### Preferences data structure
+
+All models are immutable Kotlin data classes in the `app.suprsend.user.preference` package. Every change produces a new copy.
+
+<CodeGroup>
+  ```kotlin Preferences Types
+  data class PreferenceData(
+      val sections: List<Section>? = null,
+      val channelPreferences: List<ChannelPreference>? = null
+  )
+
+  data class ChannelPreference(
+      val channel: String,
+      val isRestricted: Boolean
+  )
+
+  data class Section(
+      val name: String? = null,
+      val description: String? = null,
+      val subcategories: List<Category>? = null
+  )
+
+  data class Category(
+      val name: String,
+      val category: String,
+      val description: String? = null,
+      val preference: PreferenceOptions,
+      val isEditable: Boolean,
+      val channels: List<CategoryChannel>? = null,
+      val digestScheduleOptions: List<CategoryDigestSchedule>? = null,
+      val properties: List<CategoryProperties>? = null
+  )
+
+  data class CategoryChannel(
+      val channel: String,
+      val preference: PreferenceOptions,
+      val isEditable: Boolean
+  )
+
+  enum class PreferenceOptions { OPT_IN, OPT_OUT }
+
+  enum class ChannelLevelPreferenceOptions { ALL, REQUIRED }
+  ```
+
+  ```json Example
+  {
+    "sections": [
+      {
+        "name": null,
+        "subcategories": [
+          {
+            "name": "Invoices",
+            "category": "invoices",
+            "description": "Send updates related to my invoices.",
+            "preference": "opt_in",
+            "is_editable": false,
+            "channels": [
+              {
+                "channel": "androidpush",
+                "preference": "opt_in",
+                "is_editable": true
+              },
+              {
+                "channel": "email",
+                "preference": "opt_in",
+                "is_editable": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Operations",
+        "description": "Updates on quotes and shipments you are working on.",
+        "subcategories": [
+          {
+            "name": "Shipment updates",
+            "category": "shipment-updates",
+            "description": "Send updates when a shipment is delayed or delivered",
+            "preference": "opt_in",
+            "is_editable": true,
+            "channels": [
+              {
+                "channel": "androidpush",
+                "preference": "opt_in",
+                "is_editable": true
+              },
+              {
+                "channel": "email",
+                "preference": "opt_out",
+                "is_editable": false
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "channel_preferences": [
+      {
+        "channel": "androidpush",
+        "is_restricted": false
+      },
+      {
+        "channel": "email",
+        "is_restricted": true
+      }
+    ]
+  }
+  ```
+</CodeGroup>
+
+The example shows the data as JSON from the server. The SDK maps `is_editable` to `isEditable`, `channel_preferences` to `channelPreferences`, `opt_in` to `PreferenceOptions.OPT_IN`, and so on.
+
+### 1.1 Sections
+
+This contains the name, description, and subcategories. We have to loop through the sections list and for every section item if there is a name and description present, then show the heading, and if a subcategories list is present, loop through that subcategories list and show all subcategories under that section heading.
+
+Subcategories can exist without sections as the section is an optional field. In that case, the section's name will not be available. For sections where the name is not present, you can directly show its subcategories list without showing Heading for the section in UI.
+
+<Frame>
+  <img src="/images/docs/mobile-sections.png" />
+</Frame>
+
+<CodeGroup>
+  ```kotlin syntax
+  data class Section(
+      val name: String? = null,
+      val description: String? = null,
+      val subcategories: List<Category>? = null
+  )
+  ```
+</CodeGroup>
+
+| Property      | Description                                               |
+| ------------- | --------------------------------------------------------- |
+| name          | name of the section                                       |
+| description   | description of the section                                |
+| subcategories | data of all sub-categories to be shown inside the section |
+
+### 1.2 Categories (sections -> sub-categories)
+
+This is the place where the user sets his category-level preferences. While looping through the subcategories list for every subcategory item, show the name and description in UI.
+
+<Frame>
+  <img src="/images/docs/mobile-category.png" />
+</Frame>
+
+<CodeGroup>
+  ```kotlin syntax
+  data class Category(
+      val name: String,
+      val category: String,
+      val description: String? = null,
+      val preference: PreferenceOptions,
+      val isEditable: Boolean,
+      val channels: List<CategoryChannel>? = null,
+      val digestScheduleOptions: List<CategoryDigestSchedule>? = null,
+      val properties: List<CategoryProperties>? = null
+  )
+  ```
+</CodeGroup>
+
+| Property              | Description                                                                                                                                         |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| category              | This key is the id of the category which is used while updating the preference.                                                                     |
+| name                  | name of the category to be shown on the UI                                                                                                          |
+| description           | description of the category to be shown on the UI                                                                                                   |
+| preference            | This key indicates if the category's preference switch is on or off. Get **OPT_IN** when the switch is on and **OPT_OUT** when the switch is off    |
+| isEditable            | Indicates if the preference switch button is disabled or not. If its value is false then the preference setting for that category can't be edited   |
+| channels              | data of all category channels to be shown below the sub-category. Loop through it to show checkboxes under every subcategory item.                  |
+| digestScheduleOptions | The digest schedules the user can choose for this category. `null` when the category has no digest. See [Digest schedules](#digest-schedules).      |
+| properties            | Custom properties of this category, one entry per property. `null` when there are none. See [Category properties](#category-properties).            |
+
+### 1.3 Category channels (sections -> sub-categories -> channels)
+
+This contains a list of channels, channel preference status and whether it's editable or not. While looping through the subcategory list for every subcategory item we have to loop through its channels list and for every channel to show channel level checkbox.
+
+<Frame>
+  <img
+    src="/images/docs/mobile-category-channels.png"
+    alt="Category channels"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+<CodeGroup>
+  ```kotlin syntax
+  data class CategoryChannel(
+      val channel: String,
+      val preference: PreferenceOptions,
+      val isEditable: Boolean
+  )
+  ```
+</CodeGroup>
+
+| Property   | Description                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| channel    | name of the channel to be shown on UI. The same key will be used as id of the channel while updating the preference.                        |
+| preference | This key indicates if the channel's preference switch is on or off. Get OPT_IN when the switch is on and OPT_OUT when the switch is off     |
+| isEditable | Indicates if the preference checkbox is disabled or not. If its value is false then the preference setting for that channel can't be edited |
+
+### 2. Overall channel preferences
+
+It's a list of all channel-level preferences. We have to loop through the list and for each item, show the UI as given in the below image.
+
+<Frame>
+  <img
+    src="/images/docs/mobile-preferences-2.png"
+    alt="Overall channel preferences"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+<CodeGroup>
+  ```kotlin syntax
+  data class ChannelPreference(
+      val channel: String,
+      val isRestricted: Boolean
+  )
+  ```
+</CodeGroup>
+
+| Property     | Description                                                                                                                                                                                                                                                                                    |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| channel      | name of the channel to be shown on UI. The same key will be used as id of the channel while updating the preference.                                                                                                                                                                           |
+| isRestricted | This key indicates the restriction level of channel. If restricted, notification will only be sent in the category where this channel is added as mandatory in preference category settings. **True** means Required radio button is selected. **False** means All radio button is selected. |
+
+### Digest schedules
+
+When a category has a [digest schedule](/docs/user-preferences#digest-schedule-and-conditions), `digestScheduleOptions` lists the schedules the user can choose. The active one has `isUserSelected` as `true`. If the user hasn't chosen one, the active one has `isDefault` as `true`.
+
+<CodeGroup>
+  ```kotlin syntax
+  data class CategoryDigestSchedule(
+      val id: String,                 // pass it to updateDigestScheduleInCategory to choose this schedule
+      val label: String,
+      val frequency: DigestFrequency, // INSTANTLY, MINUTELY, HOURLY, DAILY, WEEKLY, MONTHLY, WEEKLY_MONDAY_TO_FRIDAY
+      val interval: Int?,             // repeat interval in frequency units, null for INSTANTLY
+      val weekdays: DigestScheduleField<List<WeekDay>>?,
+      val monthdays: DigestScheduleField<List<MonthDay>>?,
+      val time: DigestScheduleField<String>?,
+      val dtstart: DigestScheduleField<String>?,
+      val isDefault: Boolean,
+      val isUserSelected: Boolean
+  )
+
+  // the field's default, the user's value (null when not set), and whether the user can change it
+  data class DigestScheduleField<T>(
+      val editPolicy: EditPolicy?, // LOCKED or EDITABLE
+      val defaultValue: T,
+      val value: T?
+  )
+
+  data class MonthDay(
+      val pos: Int,                 // 1-based position in the month, negative counts from the end
+      val day: List<WeekDay>? = null // weekdays the position applies to
+  )
+
+  enum class WeekDay { SUNDAY, MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY }
+  ```
+</CodeGroup>
+
+### Category properties
+
+`properties` lists the custom properties configured on the category, with the user's value.
+
+<CodeGroup>
+  ```kotlin syntax
+  data class CategoryProperties(
+      val key: String,                  // pass it to updatePropertiesInCategory
+      val value: PropertyValue?,        // the user's value
+      val label: String,
+      val editPolicy: EditPolicy,       // LOCKED or EDITABLE
+      val isOptional: Boolean,
+      val isOverridden: Boolean,
+      val valueType: PropertyValueType, // INTEGER, STRING, STRING_CHOICE, LIST_CHOICE, STRING_DYNAMIC, LIST_DYNAMIC
+      val dynamicChoicesKey: String?,
+      val defaultValue: PropertyValue,
+      val choices: List<ChoiceItem>?    // label and value of each choice, for the choice types
+  )
+
+  data class ChoiceItem(
+      val label: String,
+      val value: PropertyValue
+  )
+
+  // a string, a number, or a list of strings. Create one with PropertyValue.of(...)
+  sealed class PropertyValue {
+      data class StringValue(val value: String) : PropertyValue()
+      data class NumberValue(val value: Double) : PropertyValue()
+      data class ListValue(val value: List<String>) : PropertyValue()
+  }
+  ```
+</CodeGroup>
+
+## Integration
+
+All preference methods are available on `SuprSend.shared.user.preferences`.
+
+<CodeGroup>
+  ```kotlin Kotlin
+  val preferences = SuprSend.shared.user.preferences
+  ```
+
+  ```java Java
+  Preferences preferences = SuprSend.getShared().getUser().getPreferences();
+  ```
+</CodeGroup>
+
+The methods come in two kinds:
+
+- **Read methods, and the digest schedule and properties updates:** a `suspend` function for Kotlin, and the same parameters plus a trailing `ResponseCallback` for Java and Kotlin. The callback runs on the main thread and the method returns a `Cancellable`. See [Calling the SDK](/docs/integrate-android-sdk#calling-the-sdk).
+- **The three preference toggles** (`updateCategoryPreference`, `updateChannelPreferenceInCategory` and `updateOverallChannelPreference`): plain functions that return at once. They are safe to call on the main thread.
+
+### Get preferences data
+
+Use this method to get preferences data and create the preferences UI by following the above sections. This method should be called first before any update preference methods.
+
+<CodeGroup>
+  ```kotlin syntax
+  suspend fun getPreferences(args: Preferences.Args? = null): PreferenceAPIResponse
+  ```
+
+  ```kotlin Kotlin
+  lifecycleScope.launch {
+      val response = preferences.getPreferences(
+          Preferences.Args(tenantId = "freightco-eu", locale = "nl")
+      )
+
+      if (response.isSuccess()) {
+          render(response.body)
+      } else {
+          showError(response.error?.message)
+      }
+  }
+  ```
+
+  ```java Java
+  Cancellable request = preferences.getPreferences(
+          new Preferences.Args("freightco-eu", null, null, "nl"),
+          response -> {
+              if (response.isSuccess()) {
+                  render(response.getBody());
+              } else {
+                  showError(response.getError().getMessage());
+              }
+          });
+
+  // later, for example in onDestroy()
+  request.cancel();
+  ```
+</CodeGroup>
+
+| Argument (optional)  | Description |
+| -------------------- | ----------- |
+| `tenantId`           | Tenant identifier for loading per-tenant preferences. Defaults to the active tenant set in `identify` or [`changeTenant`](/docs/integrate-android-sdk#change-active-tenant) |
+| `showOptOutChannels` | Whether to include the channels the user has opted out of. Defaults to `true`. |
+| `tags`               | Filter categories by tags. Used to filter preference categories based on user's roles, department or teams. (see [Tags](/docs/notification-category#tags)). Pass `PreferenceTags.of("tag")` for a string, or `PreferenceTags.of(mapOf(...))` for a map, which is sent as JSON. |
+| `locale`             | Locale code (for example, `es`, `fr`, `de`, `es-AR`) to fetch preference translations in user's locale. When provided, category names and descriptions will be returned in the specified locale. If a translation is missing for the requested locale, the system automatically falls back in this order: `locale-region` (for example, `es-AR`) → `locale` (for example, `es`) → `en` (English - always available). |
+
+The SDK saves the arguments, and later update calls reuse them. It also saves the data: `preferences.data` returns the latest `PreferenceData`, or `null` before `getPreferences` succeeds. The data is kept in memory only.
+
+<Warning>
+If you are passing `tenantId` in preferences (or have set it via `identify` / `changeTenant`), make sure that tenant is included in the `scope.tenant_id` key while creating [userToken](/docs/client-authentication) passed during identifying user, else an error will be thrown due to scope mismatch.
+</Warning>
+
+**Returns:** `PreferenceAPIResponse`. Its `body` is the `PreferenceData`.
+
+<CodeGroup>
+  ```kotlin syntax
+  data class PreferenceAPIResponse(
+      val status: ResponseStatus,
+      val statusCode: Int? = null,
+      val body: PreferenceData? = null,
+      val error: ResponseError? = null
+  ) {
+      fun isSuccess(): Boolean
+  }
+  ```
+</CodeGroup>
+
+### Get categories
+
+Use this method to get the categories page by page, without sections and overall channel preferences. It doesn't change `preferences.data`.
+
+<CodeGroup>
+  ```kotlin syntax
+  suspend fun getCategories(args: Preferences.CategoryArgs? = null): CategoriesAPIResponse
+  ```
+
+  ```kotlin Kotlin
+  val response = preferences.getCategories(
+      Preferences.CategoryArgs(tenantId = "freightco-eu", limit = 20, offset = 0)
+  )
+
+  val categories = response.body?.results
+  val total = response.body?.meta?.count
+  ```
+
+  ```java Java
+  preferences.getCategories(
+          new Preferences.CategoryArgs("freightco-eu", null, null, null, 20, 0),
+          response -> {
+              if (response.isSuccess()) {
+                  List<Category> categories = response.getBody().getResults();
+              }
+          });
+  ```
+</CodeGroup>
+
+`Preferences.CategoryArgs` takes `tenantId`, `showOptOutChannels`, `tags` and `locale`, same as in [`getPreferences`](#get-preferences-data), plus:
+
+| Argument (optional) | Description                           |
+| ------------------- | ------------------------------------- |
+| `limit`             | Number of categories to get per page. |
+| `offset`            | Number of categories to skip.         |
+
+**Returns:** `CategoriesAPIResponse`. Its `body` is a `CategoriesData`.
+
+<CodeGroup>
+  ```kotlin syntax
+  data class CategoriesData(
+      val meta: CategoriesMeta? = null,
+      val results: List<Category>
+  )
+
+  data class CategoriesMeta(
+      val count: Int? = null,
+      val limit: Int? = null,
+      val offset: Int? = null
+  )
+  ```
+</CodeGroup>
+
+### Get a single category
+
+Use this method to get one category by its `category` id. It doesn't change `preferences.data`.
+
+<CodeGroup>
+  ```kotlin syntax
+  suspend fun getCategory(category: String, args: Preferences.Args? = null): CategoryAPIResponse
+  ```
+
+  ```kotlin Kotlin
+  val response = preferences.getCategory("shipment-updates")
+  val shipmentUpdates = response.body
+  ```
+
+  ```java Java
+  preferences.getCategory("shipment-updates", response -> {
+      Category shipmentUpdates = response.getBody();
+  });
+  ```
+</CodeGroup>
+
+From `args`, this method uses `tenantId`, `showOptOutChannels` and `locale`.
+
+**Returns:** `CategoryAPIResponse`. Its `body` is the `Category`.
+
+### Get overall channel preferences
+
+Use this method to get only the overall channel preferences. It doesn't change `preferences.data`.
+
+<CodeGroup>
+  ```kotlin syntax
+  suspend fun getOverallChannelPreferences(args: Preferences.Args? = null): PreferenceAPIResponse
+  ```
+
+  ```kotlin Kotlin
+  val response = preferences.getOverallChannelPreferences()
+  val channelPreferences = response.body?.channelPreferences
+  ```
+
+  ```java Java
+  preferences.getOverallChannelPreferences(response -> {
+      if (response.isSuccess()) {
+          List<ChannelPreference> channelPreferences = response.getBody().getChannelPreferences();
+      }
+  });
+  ```
+</CodeGroup>
+
+From `args`, this method uses only `tenantId`.
+
+**Returns:** `PreferenceAPIResponse`
+
+### Update channel preference in category
+
+Calling this method will opt-in/opt-out users from that category-level channel. When the category's channel checkbox is editable and the user clicks on the checkbox you can call this method. Opting in to a channel also opts in its category.
+
+The SDK applies the change to the local preference data at once and runs the API call in the background (see [Event listeners](#event-listeners)).
+
+<CodeGroup>
+  ```kotlin syntax
+  fun updateChannelPreferenceInCategory(
+      channel: String,
+      preference: PreferenceOptions,
+      category: String,
+      args: Preferences.Args? = null
+  ): PreferenceAPIResponse
+  ```
+
+  ```kotlin Kotlin
+  // turn off email for the "Shipment updates" category
+  val response = preferences.updateChannelPreferenceInCategory(
+      channel = "email",
+      preference = PreferenceOptions.OPT_OUT,
+      category = "shipment-updates"
+  )
+
+  if (response.isSuccess()) render(response.body) else showError(response.error?.message)
+  ```
+
+  ```java Java
+  // turn off email for the "Shipment updates" category
+  PreferenceAPIResponse response = preferences.updateChannelPreferenceInCategory(
+          "email", PreferenceOptions.OPT_OUT, "shipment-updates");
+  ```
+</CodeGroup>
+
+**Returns:** `PreferenceAPIResponse` with the updated local data
+
+<Frame>
+  <img
+    src="/images/docs/mobile-update-channel-preference-in-category.png"
+    alt="Update channel preference in category"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+### Update category preference
+
+This is category level preference changing method. Calling this method will opt-in/opt-out user from that category. When the category is editable and the switch is toggled you can call this method.
+
+<CodeGroup>
+  ```kotlin syntax
+  fun updateCategoryPreference(
+      category: String,
+      preference: PreferenceOptions,
+      args: Preferences.Args? = null
+  ): PreferenceAPIResponse
+  ```
+
+  ```kotlin Kotlin
+  categorySwitch.isChecked = category.preference == PreferenceOptions.OPT_IN
+  categorySwitch.isEnabled = category.isEditable
+
+  categorySwitch.setOnCheckedChangeListener { _, isChecked ->
+      val response = preferences.updateCategoryPreference(
+          category.category,
+          PreferenceOptions.from(isChecked) // true gives OPT_IN, false gives OPT_OUT
+      )
+
+      if (response.isSuccess()) render(response.body) else showError(response.error?.message)
+  }
+  ```
+
+  ```java Java
+  PreferenceAPIResponse response = preferences.updateCategoryPreference(
+          "shipment-updates", PreferenceOptions.OPT_OUT);
+  ```
+</CodeGroup>
+
+**Returns:** `PreferenceAPIResponse` with the updated local data
+
+### Update overall channel preference
+
+This method updates the channel-level preference of the user.
+
+<CodeGroup>
+  ```kotlin syntax
+  fun updateOverallChannelPreference(
+      channel: String,
+      preference: ChannelLevelPreferenceOptions,
+      args: Preferences.Args? = null
+  ): PreferenceAPIResponse
+  ```
+
+  ```kotlin Kotlin
+  // get only the required notifications on email
+  val response = preferences.updateOverallChannelPreference("email", ChannelLevelPreferenceOptions.REQUIRED)
+  ```
+
+  ```java Java
+  // get only the required notifications on email
+  PreferenceAPIResponse response = preferences.updateOverallChannelPreference(
+          "email", ChannelLevelPreferenceOptions.REQUIRED);
+  ```
+</CodeGroup>
+
+**Returns:** `PreferenceAPIResponse` with the updated local data
+
+<Frame>
+  <img
+    src="/images/docs/mobile-overall-update-channels.png"
+    alt="Update overall channel preference"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+### Update digest schedule in category
+
+Use this method to change how often the user gets a digest for a category. Pass the `id` of one of the category's `digestScheduleOptions`, plus only the fields you want to change. Fields you leave out keep their current value. Each of the schedule's `time`, `dtstart`, `weekdays` and `monthdays` fields has its own `editPolicy`, and a field can be changed only when it's `EDITABLE`.
+
+<CodeGroup>
+  ```kotlin syntax
+  suspend fun updateDigestScheduleInCategory(
+      category: String,
+      digestSchedule: UpdateCategoryDigestSchedulePayload,
+      args: Preferences.Args? = null
+  ): CategoryAPIResponse
+
+  data class UpdateCategoryDigestSchedulePayload(
+      val id: String,
+      val time: String? = null,
+      val dtstart: String? = null,
+      val weekdays: List<WeekDay>? = null,
+      val monthdays: List<MonthDay>? = null
+  )
+  ```
+</CodeGroup>
+
+| `UpdateCategoryDigestSchedulePayload` field | Type              | Description                                                                                                  |
+| ------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------ |
+| `id` (required)                             | `String`          | The `id` of the schedule to choose, from the category's `digestScheduleOptions`.                             |
+| `time`                                      | `String?`         | New time of day, in the format the schedule's `time` comes in, for example `"09:00"`.                        |
+| `dtstart`                                   | `String?`         | New start of the schedule, in the format the schedule's `dtstart` comes in.                                  |
+| `weekdays`                                  | `List<WeekDay>?`  | Days of the week, for example `listOf(WeekDay.MONDAY, WeekDay.FRIDAY)`.                                      |
+| `monthdays`                                 | `List<MonthDay>?` | Days of the month, as `MonthDay(pos, day)`. See [Digest schedules](#digest-schedules).                       |
+
+`args` is optional and takes the same fields as `getPreferences`. Leave it out, or leave out any of its fields, to use the values from your last `getPreferences` call, including the tenant it loaded. If you pass a different `tenantId`, the update is saved for that tenant but the reply isn't merged into the local preference data.
+
+This call isn't debounced: the SDK sends the request immediately and the method waits for the reply.
+
+- **On success,** `response.body` is the updated `Category`. The SDK also merges it into the local preference data (unless you passed a different `tenantId`, see `args` above), and `PREFERENCES_UPDATED` fires with the full data.
+- **On failure,** `response.error` is set and `PREFERENCES_ERROR` fires.
+
+For example, a dispatcher switches their "Shipment updates" digest to the weekly schedule, on Monday and Friday at 09:00:
+
+<CodeGroup>
+  ```kotlin Kotlin
+  // shipmentUpdates is the "shipment-updates" Category from getPreferences
+  val weekly = shipmentUpdates.digestScheduleOptions
+      ?.firstOrNull { it.frequency == DigestFrequency.WEEKLY }
+
+  if (weekly != null) {
+      val response = preferences.updateDigestScheduleInCategory(
+          category = "shipment-updates",
+          digestSchedule = UpdateCategoryDigestSchedulePayload(
+              id = weekly.id,
+              time = "09:00",
+              weekdays = listOf(WeekDay.MONDAY, WeekDay.FRIDAY)
+          )
+      )
+
+      if (response.isSuccess()) {
+          val savedOptions = response.body?.digestScheduleOptions
+          // show the saved schedule on the settings screen
+      } else {
+          showError(response.error?.message)
+      }
+  }
+  ```
+
+  ```java Java
+  // weekly is the CategoryDigestSchedule the user picked from getDigestScheduleOptions()
+  UpdateCategoryDigestSchedulePayload payload = new UpdateCategoryDigestSchedulePayload(
+          weekly.getId(),
+          "09:00",
+          null,
+          Arrays.asList(WeekDay.MONDAY, WeekDay.FRIDAY));
+
+  preferences.updateDigestScheduleInCategory("shipment-updates", payload, response -> {
+      if (response.isSuccess()) {
+          Category saved = response.getBody();
+      } else {
+          showError(response.getError().getMessage());
+      }
+  });
+  ```
+</CodeGroup>
+
+**Returns:** `CategoryAPIResponse`
+
+### Update properties in category
+
+Use this method to set the user's value for custom properties on a category. Take the `key`, and the allowed values in `choices`, from the category's `properties`.
+
+<CodeGroup>
+  ```kotlin syntax
+  suspend fun updatePropertiesInCategory(
+      category: String,
+      properties: List<UpdateCategoryPropertyPayload>,
+      args: Preferences.Args? = null
+  ): CategoryAPIResponse
+
+  data class UpdateCategoryPropertyPayload(
+      val key: String,
+      val value: PropertyValue
+  )
+
+  PropertyValue.of(value: String)
+  PropertyValue.of(value: Double)
+  PropertyValue.of(value: List<String>)
+  ```
+</CodeGroup>
+
+| `UpdateCategoryPropertyPayload` field | Type            | Description                                                                 |
+| ------------------------------------- | --------------- | --------------------------------------------------------------------------- |
+| `key` (required)                      | `String`        | The property's `key`, from the category's `properties`.                     |
+| `value` (required)                    | `PropertyValue` | The user's value: a string, a number or a list of strings.                  |
+
+`args` works the same way as in [`updateDigestScheduleInCategory`](#update-digest-schedule-in-category): it's optional, and the reply isn't merged into the local data if you pass a different `tenantId` from the one `getPreferences` loaded.
+
+Like the digest schedule call, this call is sent immediately and awaited, not debounced. On success, `response.body` is the updated `Category`, which is also merged into the local preference data unless you passed a different `tenantId`, and `PREFERENCES_UPDATED` fires. On failure, `response.error` is set and `PREFERENCES_ERROR` fires.
+
+For example, the same dispatcher chooses the region they want shipment updates for:
+
+<CodeGroup>
+  ```kotlin Kotlin
+  val response = preferences.updatePropertiesInCategory(
+      category = "shipment-updates",
+      properties = listOf(
+          UpdateCategoryPropertyPayload(key = "region", value = PropertyValue.of("benelux"))
+      )
+  )
+  ```
+
+  ```java Java
+  preferences.updatePropertiesInCategory(
+          "shipment-updates",
+          Collections.singletonList(
+                  new UpdateCategoryPropertyPayload("region", PropertyValue.of("benelux"))),
+          response -> { });
+  ```
+</CodeGroup>
+
+**Returns:** `CategoryAPIResponse`
+
+### Errors
+
+Check a response's `error` before you use its `body`. In these cases the SDK returns an error with `error.type` as `VALIDATION_ERROR` and changes nothing:
+
+| Case                                                    | `error.message`                                        |
+| ------------------------------------------------------- | ------------------------------------------------------ |
+| Empty `category` argument                               | `Category parameter is missing`                        |
+| Empty `channel` argument                                | `Channel parameter is missing`                         |
+| An update method is called before `getPreferences` succeeds | `Call getPreferences method before performing action` |
+| `category` not in the loaded preferences                | `Category not found`                                   |
+| The category isn't editable                             | `Category preference is not editable`                  |
+| The channel isn't in the category                       | `Category's channel not found`                         |
+| The channel in the category isn't editable              | `Channel preference is not editable`                   |
+| The channel isn't in the overall channel preferences    | `Channel data not found`                               |
+
+Two more cases to know:
+
+- Setting the value that a category or channel already has returns success and sends nothing.
+- A preference value the SDK doesn't recognise is read as `OPT_OUT`. The rest of the preferences response loads normally.
+
+### Event listeners
+
+`updateCategoryPreference`, `updateChannelPreferenceInCategory` and `updateOverallChannelPreference` are optimistic: the SDK updates the local data at once and returns it, so update your UI with the returned `body`. It makes the API call in the background with a 1-second debounce, and combines quick changes to the same category or channel into one request. `updateDigestScheduleInCategory` and `updatePropertiesInCategory` aren't debounced, but they fire the same events when their call finishes.
+
+Since the API call is a background task, the SDK provides event listeners to get the updated preference data based on the API call status. Listen to these events and update the UI accordingly.
+
+<CodeGroup>
+  ```kotlin Kotlin
+  val emitter = SuprSend.shared.emitter
+
+  // for example in onStart()
+  val updated = emitter.on(Emitter.Event.PREFERENCES_UPDATED) { response ->
+      render(response.body) // update the UI with the latest data
+  }
+  val failed = emitter.on(Emitter.Event.PREFERENCES_ERROR) { response ->
+      showError(response.error?.message) // show an error toast to the user
+  }
+
+  // for example in onStop()
+  emitter.off(updated)
+  emitter.off(failed)
+  ```
+
+  ```java Java
+  Emitter emitter = SuprSend.getShared().getEmitter();
+
+  // Emitter listeners are Kotlin functions, so return Unit.INSTANCE
+  Emitter.Listener updated = emitter.on(Emitter.Event.PREFERENCES_UPDATED, response -> {
+      render(response.getBody());
+      return Unit.INSTANCE;
+  });
+
+  // for example in onStop()
+  emitter.off(updated);
+  ```
+</CodeGroup>
+
+| Event                 | Payload                                                               |
+| --------------------- | --------------------------------------------------------------------- |
+| `PREFERENCES_UPDATED` | A `PreferenceAPIResponse` whose `body` is the full, current data.     |
+| `PREFERENCES_ERROR`   | A `PreferenceAPIResponse` whose `error` says why the update failed.   |
+
+Keep these points in mind:
+
+- `on` returns a listener handle. Listeners run on the main thread and are not removed automatically. Call `off` with the handle when the screen goes away, or `off(Emitter.Event.PREFERENCES_ERROR)` to remove every listener of an event.
+- Events are not replayed to listeners registered later.
+- After a failed update, the optimistic change stays in `preferences.data` until the next `getPreferences`.
+
+### Tenants and logout
+
+- Updates go to the tenant the preferences were loaded for, even after `changeTenant`. Call `getPreferences` again after [`changeTenant`](/docs/integrate-android-sdk#change-active-tenant) to load and edit the new tenant's preferences.
+- `SuprSend.shared.reset(...)` clears `preferences.data` and cancels the updates that are waiting to be sent. A change made just before logout is never sent for the next user.
+
+## Example
+
+Preferences UI example code: [PreferencesActivity.kt](https://github.com/suprsend/suprsend-android-sdk/blob/main/app/src/main/java/app/suprsend/android/PreferencesActivity.kt) and [PreferenceAdapter.kt](https://github.com/suprsend/suprsend-android-sdk/blob/main/app/src/main/java/app/suprsend/android/PreferenceAdapter.kt)

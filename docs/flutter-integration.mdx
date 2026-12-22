@@ -2,10 +2,10 @@
 title: "Integration"
 ---
 
-`suprsend_flutter_sdk` is used to integrate SuprSend into your Flutter application. v3 currently ships **user identification** and **Mobile Push**; event tracking, user channel methods, and the other features of the native SDKs are not yet available in Flutter. It wraps the native SuprSend Android and iOS SDKs.
+`suprsend_flutter_sdk` is used to integrate SuprSend into your Flutter application. It ships **user identification**, [**event tracking and user methods**](/docs/flutter-events-and-user-methods), [**preferences**](/docs/flutter-preferences) and **Mobile Push** ([Android](/docs/flutter-fcm-push), [iOS](/docs/flutter-apns-push)). It wraps the native SuprSend Android and iOS SDKs.
 
 <Info>
-  This is v3 of `suprsend_flutter_sdk`. Documentation for v2 of this SDK is available [here](https://github.com/suprsend/suprsend-flutter-sdk-old/tree/main/docs). If you are upgrading from v2, refer the [migration guide](/docs/flutter-migration-from-v2).
+  This is v4 of `suprsend_flutter_sdk`. If you are upgrading from v3, refer the [migration guide](/docs/flutter-migration-from-v3). If you are upgrading from v2, follow the [v2 migration guide](/docs/flutter-migration-from-v2) first and then the v3 one. Documentation for v2 of this SDK is available [here](https://github.com/suprsend/suprsend-flutter-sdk-old/tree/main/docs).
 </Info>
 
 ## Installation
@@ -15,7 +15,7 @@ Add the SDK to your `pubspec.yaml`:
 <CodeGroup>
   ```yaml pubspec.yaml
   dependencies:
-    suprsend_flutter_sdk: ^3.0.0
+    suprsend_flutter_sdk: ^4.0.0
   ```
 </CodeGroup>
 
@@ -29,13 +29,63 @@ Add the SDK to your `pubspec.yaml`:
   **Requirements:** iOS 15.0+, Android minSdk 19.
 </Note>
 
-For iOS, set the deployment target in `ios/Podfile` and then run `pod install` from the `ios/` directory.
+For iOS, set the deployment target to 15.0 in `ios/Podfile`, or in the Runner target's **Minimum Deployments** in Xcode.
 
 <CodeGroup>
   ```ruby ios/Podfile
   platform :ios, '15.0'
   ```
 </CodeGroup>
+
+### iOS package managers
+
+The plugin works with Swift Package Manager (SwiftPM) and with CocoaPods. Flutter picks one for you:
+
+| Your app                                                                | Package manager |
+| :---------------------------------------------------------------------- | :-------------- |
+| Flutter 3.44+                                                           | SwiftPM         |
+| Flutter 3.24–3.43 with `flutter config --enable-swift-package-manager` | SwiftPM         |
+| Any other setup                                                         | CocoaPods       |
+
+`import SuprSendSwift` works the same with both, in `AppDelegate.swift` and in a Notification Service Extension.
+
+<Tabs>
+  <Tab title="SwiftPM">
+    Nothing to add. Flutter fetches `suprsend-swift-sdk` 2.2.0 or newer.
+
+    If your app used CocoaPods before, for example before upgrading to Flutter 3.44+:
+
+    1. Remove the `pod 'SuprSendSwift'` line from the `Runner` target in `ios/Podfile`.
+    2. If you have a Notification Service Extension that gets `pod 'SuprSendSwift'` from the Podfile, move it to the Swift package. Follow [Adding support for Notification service](/docs/flutter-apns-push#step-4-adding-support-for-notification-service). Otherwise the build fails with `Undefined symbol: SuprSend.SuprSendNotificationService`.
+  </Tab>
+
+  <Tab title="CocoaPods">
+    The plugin needs `SuprSendSwift` 2.2.0 or newer. CocoaPods' own registry doesn't have it, so add the `pod` line below to the `Runner` target in `ios/Podfile` to get it from GitHub, then run `pod install` from the `ios/` directory:
+
+    <CodeGroup>
+      ```ruby ios/Podfile
+      target 'Runner' do
+        use_frameworks!
+        flutter_install_all_ios_pods File.dirname(File.realpath(__FILE__))
+        pod 'SuprSendSwift', :git => 'https://github.com/suprsend/suprsend-swift-sdk.git', :tag => '2.2.0'
+      end
+      ```
+    </CodeGroup>
+
+    If you have a Notification Service Extension, its target must use the same line instead of a plain `pod 'SuprSendSwift'` (see [Adding support for Notification service](/docs/flutter-apns-push#step-4-adding-support-for-notification-service)). Otherwise `pod install` fails with `There are multiple dependencies with different sources for SuprSendSwift`.
+
+    Without the line, `pod install` fails with the error below. Ignore any hint CocoaPods prints after it, such as a higher deployment target; the fix is the line above.
+
+    ```text
+    [!] CocoaPods could not find compatible versions for pod "SuprSendSwift":
+      In Podfile:
+        suprsend_flutter_sdk (from `.symlinks/plugins/suprsend_flutter_sdk/ios`) was resolved to 4.0.0, which depends on
+          SuprSendSwift (~> 2.2)
+    ```
+
+    Add the line only when your app builds with CocoaPods. With SwiftPM it would link the native SDK twice.
+  </Tab>
+</Tabs>
 
 ## Integration steps
 
@@ -57,14 +107,16 @@ Initialize the SuprSend client inside `main`. All the methods of SuprSend SDK ca
   ```
 </CodeGroup>
 
-| Parameter     | Description                                                                                      |
-| :------------ | :----------------------------------------------------------------------------------------------- |
-| `publicKey`\* | **Required.** Your workspace public key from the SuprSend dashboard (**ApiKeys → Public Keys**). |
-| `host`        | Optional. Custom SuprSend API host; only needed for self-hosted or region-specific setups.       |
+| Parameter     | Description                                                                                                                              |
+| :------------ | :--------------------------------------------------------------------------------------------------------------------------------------- |
+| `publicKey`\* | **Required.** Your workspace public key from the SuprSend dashboard (**ApiKeys → Public Keys**). An empty key throws an `ArgumentError`. |
+| `host`        | Optional. Custom SuprSend API host; only needed for self-hosted or region-specific setups.                                               |
+| `appName`     | Optional. Your app's name, sent with requests to identify the app.                                                                       |
+| `appVersion`  | Optional. Your app's version, sent with requests together with `appName`.                                                                |
 
 ### Step 2: Authenticate user
 
-Authenticate the user so that all the actions performed after authenticating will be w.r.t that user. This is a mandatory step and needs to be called before using any other method. This is usually performed after successful login and on reload of the app to re-authenticate the user (can be changed based on your requirement).
+Authenticate the user so that all the actions performed after authenticating will be w.r.t that user. This is a mandatory step and needs to be called before using any other method. Call it after login and again on every app launch: the SDK doesn't restore the user between launches.
 
 <CodeGroup>
   ```dart Dart
@@ -79,22 +131,43 @@ Authenticate the user so that all the actions performed after authenticating wil
   ```
 </CodeGroup>
 
-| Properties       | Description                                                                                                                                                                                                          |
-| :--------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| distinctId\*     | Unique identifier to identify a user across platform.                                                                                                                                                                |
-| userToken        | Mandatory when enhanced security mode is on. This is an ES256 JWT token generated on your server-side. Refer [docs](/docs/client-authentication#enhanced-security-mode-with-signed-user-token) to create userToken.   |
-| tenantId         | Needed only when your workspace has multiple tenants/brands. Scopes the identified user's activity to that tenant. Its value must match `scope.tenant_id` in the `userToken` payload, else it raises a scoping error. |
-| refreshUserToken | This function is called by the SDK internally to get a new userToken when the existing user token is expired. The returned string is used as the new userToken.                                                        |
+| Properties       | Description                                                                                                                                                                                                                                                                 |
+| :--------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| distinctId\*     | Unique identifier to identify a user across platform.                                                                                                                                                                                                                       |
+| userToken        | Mandatory when enhanced security mode is on. This is an ES256 JWT token generated on your server-side. Refer [docs](/docs/client-authentication#enhanced-security-mode-with-signed-user-token) to create userToken.                                                          |
+| tenantId         | Needed only when your workspace has multiple tenants/brands. Scopes the identified user's activity to that tenant. Its value must match `scope.tenant_id` in the `userToken` payload, else it raises a scoping error.                                                        |
+| refreshUserToken | This function is called by the SDK internally to get a new userToken when the existing user token is expired. The returned string is used as the new userToken. Return `null` if a new token can't be fetched. Errors it throws are reported to `FlutterError.onError`. |
+
+<Note>
+  Wait for `identify` to finish before calling other methods. Until it has succeeded they return a `VALIDATION_ERROR`, because no user is authenticated. A failed `identify` isn't retried by later calls, so check its [response](#api-response).
+</Note>
+
+To check the current user at any time:
+
+<CodeGroup>
+  ```dart Dart
+  final bool identified = await SuprSend.isIdentified();
+  final bool hasToken = await SuprSend.isIdentified(checkUserToken: true); // also needs a userToken
+  final String? distinctId = await SuprSend.getDistinctId(); // null when no user is identified
+  ```
+</CodeGroup>
 
 ### Step 3: Reset user
 
-This will remove user data from the SuprSend instance, similar to a logout action.
+This will remove user data from the SuprSend instance, similar to a logout action. Wait for it to finish before identifying the next user.
 
 <CodeGroup>
   ```dart Dart
   await SuprSend.reset();
+
+  // Keep this device's push token on the user, so they still get push after logout.
+  await SuprSend.reset(unsubscribePush: false);
   ```
 </CodeGroup>
+
+| Parameter       | Description                                                                                                                                 |
+| :-------------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| unsubscribePush | Defaults to `true`: this device's push token is removed from the user before logout, so the device stops getting that user's notifications. |
 
 ## Change active tenant
 
@@ -102,9 +175,23 @@ Use the below method to switch the active tenant of the identified user.
 
 <CodeGroup>
   ```dart Dart
-  await SuprSend.changeTenant('tenant-id');
+  final response = await SuprSend.changeTenant(
+    'tenant-id',
+    pushTokenAction: PushTokenAction.copy, // optional, defaults to PushTokenAction.none
+  );
   ```
 </CodeGroup>
+
+| Parameter       | Description                                                                                                                                                                                                                         |
+| :-------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| tenantId\*      | Tenant to switch to. Later events and preference calls use it. Pass `null` or `''` to clear the active tenant, so later calls use the default tenant. If you use a `userToken`, the tenant must be in the token's `scope.tenant_id`. |
+| pushTokenAction | What happens to this device's push token. `none` leaves it on the current tenant, `copy` also attaches it to the new tenant, `move` moves it there. If attaching fails, the previous tenant is restored and the error is returned.    |
+
+`changeTenant` returns an [`SSResponse`](#api-response), so you can check whether the switch succeeded.
+
+<Note>
+  Preferences that are already loaded stay with the tenant they were loaded for. Call [`getPreferences`](/docs/flutter-preferences#get-preferences-data) again after `changeTenant` to load the new tenant's preferences.
+</Note>
 
 ## Logging
 
@@ -118,7 +205,7 @@ Add the below code in `main` below the SuprSend instance creation to see logs fo
 
 ## API response
 
-`identify` and `reset` return `SSResponse`. Use it to check whether a call succeeded and to read error details when it didn't.
+`identify`, `reset`, `changeTenant`, `track` and all the `SuprSend.user` methods return an `SSResponse`. Use it to check whether a call succeeded and to read error details when it didn't.
 
 <CodeGroup>
   ```dart Dart
@@ -136,5 +223,25 @@ Add the below code in `main` below the SuprSend instance creation to see logs fo
 | status       | `"success"` or `"error"`.                                        |
 | isSuccess    | `true` when the call succeeded (convenience getter over status). |
 | statusCode   | HTTP status code, when available.                                |
-| errorType    | Error category, e.g. `VALIDATION_ERROR`, `NETWORK_ERROR`.        |
+| errorType    | Error category when the call failed. See the table below.        |
 | errorMessage | Human-readable error message.                                    |
+
+[Preference methods](/docs/flutter-preferences) return a subclass of `SSResponse` that also has a typed `body`.
+
+| errorType            | Meaning                                                                                                 |
+| :------------------- | :------------------------------------------------------------------------------------------------------ |
+| `VALIDATION_ERROR`   | A check failed in the SDK or on the server, and nothing changed. Includes calls made before `identify`. |
+| `NETWORK_ERROR`      | No reply arrived, for example when the device is offline or the request timed out.                      |
+| `TOKEN_INVALID`      | The `userToken` is malformed, or the server rejected it.                                                |
+| `TOKEN_EXPIRED`      | The `userToken` has expired.                                                                            |
+| `PERMISSION_DENIED`  | The server refused the request.                                                                         |
+| `NOT_FOUND`          | The server didn't find the resource.                                                                    |
+| `UNSUPPORTED_ACTION` | The action isn't supported.                                                                             |
+| `UNKNOWN_ERROR`      | Anything else, including an unexpected error in the SDK.                                                |
+
+`errorType` and `errorMessage` can be `null` when the server gives no reason.
+
+SDK methods report failures in the returned `SSResponse` instead of throwing. Two mistakes in the calling code throw instead:
+
+- `SuprSend('')` throws an `ArgumentError` when the public key is empty.
+- The user property methods (`set`, `setOnce`, `increment`, `append`, `remove`, `unset`) throw an `ArgumentError` when their arguments have the wrong shape, for example a key without a value.

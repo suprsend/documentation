@@ -1,0 +1,211 @@
+---
+title: "Migration guide from v2"
+description: "Upgrade the SuprSend Android SDK from v2 to v3, covering SuprSend.shared, suspend functions and callbacks, identify on every launch, token refresh, and the new preferences API."
+---
+
+Migrating from v2 to v3 has breaking changes, as v3 changes how the SDK is called. Refer the v2 SDK [documentation](https://github.com/suprsend/suprsend-android-sdk-old/blob/main/jwt/jwtLibrary/README.md). The main changes are:
+
+- Every server call is a `suspend` function or takes a callback, and is safe to call from the main thread.
+- Your app calls `identify` on every launch. The SDK no longer restores the user.
+- The preferences API is rewritten, with typed models and instant local updates.
+
+Following are changes in detail:
+
+## Installation
+
+Bump the version in your app's `build.gradle` or `build.gradle.kts`.
+
+```kotlin v3
+dependencies {
+    implementation("com.suprsend:native:3.1.0")
+}
+```
+
+## Getting the SDK instance
+
+`SuprSend.getInstance()` is replaced by the `SuprSend.shared` property. Class-level setup methods (`initialize`, `setLogLevel`, `setLogger`, `setNotificationCallback`) stay on the class.
+
+```kotlin v3
+SuprSend.shared.track("quote_requested") // Java: SuprSend.getShared().track("quote_requested", response -> { })
+SuprSend.setLogLevel(LogLevel.VERBOSE)   // Java: SuprSend.Companion.setLogLevel(LogLevel.VERBOSE)
+```
+
+```kotlin v2
+SuprSend.getInstance().track("quote_requested")
+SuprSend.getInstance().setLogLevel(LogLevel.VERBOSE)
+```
+
+## Suspend functions and callbacks
+
+In v2 most methods blocked the calling thread, and the `...Async` variants took an `ActionStatusCallback`.
+
+In v3 every server call is a `suspend` function. Each one also has an overload with a trailing `ResponseCallback`, which runs on the main thread and returns a `Cancellable`.
+
+Requests run in parallel. Wait for one to finish when the next must reach the server after it. See [Calling the SDK](/docs/integrate-android-sdk#calling-the-sdk).
+
+```kotlin v3
+lifecycleScope.launch {
+    val response = SuprSend.shared.user.set("role", "dispatcher")
+    if (!response.isSuccess()) showError(response.error?.message)
+}
+
+// callback form
+SuprSend.shared.user.set("role", "dispatcher", ResponseCallback { response -> })
+```
+
+```kotlin v2
+// on a background thread
+val response = SuprSend.getInstance().user.set("role", "dispatcher")
+
+SuprSend.getInstance().user.setAsync("role", "dispatcher", object : ActionStatusCallback { ... })
+```
+
+## Identify on every launch
+
+v2 restored the signed-in user from disk on launch. v3 doesn't. Call `identify` after login **and on every app launch**, in `Application.onCreate` after `initialize`. Until then `isIdentified()` is false and other calls return a validation error.
+
+`identify` takes its optional arguments in `IdentifyOptions`. A failed `identify` is no longer retried by later calls, so call it again. See [Authenticate User](/docs/integrate-android-sdk#integration).
+
+```kotlin v3
+SuprSend.shared.identify(
+    "usr_8f3k2m",
+    SuprSend.IdentifyOptions(userToken = userToken, tenantId = "freightco-eu")
+)
+```
+
+```kotlin v2
+SuprSend.getInstance().identify("usr_8f3k2m", userToken, "freightco-eu", refreshUserToken)
+```
+
+## Token refresh
+
+The refresh callback changes:
+
+- It gets the old token and its decoded payload, and returns the new token or `null`.
+- The SDK calls it when the token expires within 30 seconds.
+- You pass it in `IdentifyOptions` on each sign-in, instead of `SuprSend.setRefreshUserToken`.
+
+<CodeGroup>
+  ```kotlin Kotlin (v3)
+  // a suspend lambda
+  SuprSend.IdentifyOptions(
+      userToken = userToken,
+      refreshUserToken = { oldUserToken, tokenPayload -> yourBackend.fetchUserToken("usr_8f3k2m") }
+  )
+  ```
+
+  ```java Java (v3)
+  // always call complete, with null if there's no new token
+  RefreshUserTokenCallback refresher = (oldUserToken, tokenPayload, completion) ->
+          yourBackend.fetchUserToken("usr_8f3k2m", completion::complete);
+
+  new SuprSend.IdentifyOptions(userToken, "freightco-eu", refresher);
+  ```
+</CodeGroup>
+
+## Responses
+
+`ApiResponse.errorType` and `message` are replaced by `error: ResponseError(type, message)`. It is set whenever `status` is `ERROR`, and carries the server's reason. `ResponseError` moved to the `app.suprsend.model` package. See [Response Structure](/docs/integrate-android-sdk#response-structure).
+
+```kotlin v3
+response.error?.type    // Java: response.getError().getType()
+response.error?.message // Java: response.getError().getMessage()
+```
+
+```kotlin v2
+response.errorType
+response.message
+```
+
+## Changing tenants
+
+`changeTenant` is now an instance method. It can also copy or move this device's push token to the new tenant. `PushTokenAction.NONE` behaves like v2. See [Change active tenant](/docs/integrate-android-sdk#change-active-tenant).
+
+```kotlin v3
+SuprSend.shared.changeTenant("freightco-us", PushTokenAction.NONE)
+```
+
+```kotlin v2
+SuprSend.changeTenant("freightco-us")
+```
+
+## Method reference
+
+| v2                                                                                         | v3                                                                                                                                                                                                                      |
+| ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `SuprSend.getInstance()` (Java: `SuprSend.Companion.getInstance()`)                        | `SuprSend.shared` (Java: `SuprSend.getShared()`)                                                                                                                                                                        |
+| `SuprSend.getInstance().setLogLevel(level)`                                                | `SuprSend.setLogLevel(level)` (Java: `SuprSend.Companion.setLogLevel(level)`), next to `setLogger`                                                                                                                      |
+| `SuprSend.changeTenant(tenantId)`                                                          | `SuprSend.shared.changeTenant(tenantId, PushTokenAction.NONE)` (`suspend`, or with a callback)                                                                                                                          |
+| `identify(distinctId, userToken, tenantId, refreshUserToken)` (blocking)                   | `suspend identify(distinctId, IdentifyOptions(userToken, tenantId, refreshUserToken))`                                                                                                                                  |
+| `identityAsync(..., ActionStatusCallback)`                                                 | `identify(distinctId, options, callback)`                                                                                                                                                                               |
+| `RefreshUserTokenCallback.getToken(distinctId): String` (blocking)                         | Kotlin: `IdentifyOptions(refreshUserToken = { oldUserToken, tokenPayload -> ... })`, a `suspend` lambda returning the new token or null. Java: `RefreshUserTokenCallback.refresh(oldUserToken, tokenPayload, completion)` |
+| `SuprSend.setRefreshUserToken(callback)`                                                   | Pass the callback in `IdentifyOptions` on each sign-in                                                                                                                                                                  |
+| `track(eventName)` / `track(eventName, properties)` (blocking)                             | `suspend track(eventName, properties = null, options: TrackOptions? = null)`                                                                                                                                            |
+| `trackEventAsync(eventName, [properties], ActionStatusCallback)`                           | `track(eventName, [properties], [options], callback)`                                                                                                                                                                   |
+| `reset(unSubscribeNotification)` (blocking, returns nothing)                               | `suspend reset(unSubscribeNotification): ApiResponse`                                                                                                                                                                   |
+| `resetAsync(unSubscribeNotification, ActionStatusCallback)`                                | `reset(unSubscribeNotification, callback)`                                                                                                                                                                              |
+| `user.xxx(...)` (blocking)                                                                 | `suspend user.xxx(...)`, same name and parameters                                                                                                                                                                       |
+| `user.xxxAsync(..., ActionStatusCallback)`                                                 | `user.xxx(..., callback)`                                                                                                                                                                                               |
+| `ActionStatusCallback.onComplete(ApiResponse)`                                             | `ResponseCallback<ApiResponse>.onResponse(ApiResponse)`, always on the main thread                                                                                                                                      |
+| `response.errorType` / `response.message`                                                  | `response.error?.type` / `response.error?.message` (`ResponseError`, in `app.suprsend.model`)                                                                                                                           |
+
+## Preferences
+
+The preferences API is rewritten:
+
+- Read methods are `suspend` functions or take a callback.
+- The preference toggles change the local data at once and return it. The request is sent 1 second later, and the server's result arrives through `SuprSend.shared.emitter`.
+- Data is kept in memory only.
+
+See [Preferences](/docs/android-preferences).
+
+| v2                                                                  | v3                                                                                                                    |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `user.getPreferences()`                                             | `user.preferences` (Java: `getPreferences()`)                                                                         |
+| `setPreferenceConfig(tenantId, showOptOutChannels)`                 | `Preferences.Args(tenantId, showOptOutChannels, tags, locale)` passed to `getPreferences(args)`. Later calls reuse it |
+| `fetchUserPreference(fetchRemote = true)`                           | `getPreferences(args)`                                                                                                |
+| `fetchUserPreference(fetchRemote = false)`                          | `preferences.data`                                                                                                    |
+| `fetchCategories(limit, offset)`                                    | `getCategories(Preferences.CategoryArgs(limit = ..., offset = ...))`, returns typed `CategoriesData`                  |
+| `fetchCategory(category)`                                           | `getCategory(category, args)`, returns typed `Category`                                                               |
+| `fetchOverallChannelPreferences()`                                  | `getOverallChannelPreferences(args)`                                                                                  |
+| `updateChannelPreferenceInCategory(category, channel, preference)`  | `updateChannelPreferenceInCategory(channel, preference, category, args)`                                              |
+| `updateOverallChannelPreference(channel, ChannelPreferenceOptions)` | `updateOverallChannelPreference(channel, ChannelLevelPreferenceOptions, args)`                                        |
+| Fetch methods block the calling thread                              | `suspend` functions, plus callback overloads delivered on the main thread                                             |
+| Update methods block and return the server response                 | Return immediately with local data. The server result arrives via `emitter`                                           |
+| `registerCallback(PreferenceCallback)` / `unRegisterCallback()`     | `emitter.on(Event.PREFERENCES_UPDATED / PREFERENCES_ERROR)` / `emitter.off(listener)`                                 |
+| `SubCategory`, `Channel`, `subCategories`, `preferenceOptions`      | `Category`, `CategoryChannel`, `subcategories`, `preference`                                                          |
+| Not available                                                       | New: `updateDigestScheduleInCategory`, `updatePropertiesInCategory`                                                   |
+
+## Push token methods
+
+`user.addFcmPush` and `user.removeFcmPush` only send the request. They no longer save the token as this device's token. `addFcmPush` before `identify` is an error instead of being sent later.
+
+The SDK registers this device's token itself: on `initialize`, at `identify` and in `SSFirebaseMessagingService.onNewToken`. To unsubscribe this device on logout, use `reset(unSubscribeNotification = true)`. See [Mobile Push Setup](/docs/android-firebase-fcm-push-integration).
+
+## Logging
+
+`setLogLevel` moved to the class: `SuprSend.setLogLevel(level)`. A `LoggerCallback` set with `setLogger` now only receives messages at or above that level, which is `OFF` by default. See [Logging](/docs/integrate-android-sdk#logging).
+
+## Removed methods
+
+| Removed in v3                                                                                                               | Use instead                                                       |
+| --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| Inbox (`SuprsendInbox`) and the `socket.io-client` dependency                                                               | Not available in v3                                               |
+| `isValidEmail()` extension and the `libphonenumber` dependency                                                              | `addEmail` / `addSms` validate the value and return a validation error |
+| `SuprSend.initCache()`                                                                                                      | Nothing. `initialize` restores the saved public key and host      |
+| `initialize(context, host)` (no API key)                                                                                    | `initialize(context, publicApiKey, appInfo)`                      |
+| `ApiResponse.toResponse()`, `app.suprsend.base.Response`, `createSubUrl()`                                                  | Not available in v3                                               |
+| `InBoxStyleVo`, `NotificationVo.inboxStyleVo`, `BigTextVo.title` and `contentText`                                          | Not available in v3                                               |
+| `SSFirebaseMessagingService.TAG`, `NetworkType.readableName`. `NetworkClient`, `NetworkType` and `PeriodicJob` are internal | Not available in v3                                               |
+
+## Newly added in v3
+
+| Method                                                              | Description                                                                                                        |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `changeTenant(tenantId, PushTokenAction.COPY / MOVE)`               | Copies or moves this device's push token to the new tenant. See [Change active tenant](/docs/integrate-android-sdk#change-active-tenant). |
+| `track(eventName, properties, TrackOptions(tenantId))`              | Attributes a single event to a tenant. See [Send and Track Events](/docs/android-send-event-data#trigger-events).  |
+| `updateDigestScheduleInCategory` / `updatePropertiesInCategory`     | Digest schedules and category properties in [Preferences](/docs/android-preferences).                              |
+| `getFcmToken()`                                                     | Returns this device's FCM token.                                                                                   |
+| `user.setLocation(UserLocation(...))`                               | Sends the user's location for geofencing. Available from `3.1.0`. See [Location](/docs/android-create-user#location). |
+
+After migrating please test all library methods to see if everything is working properly. If you face any issue in migration process please reach out to us on our [slack community](https://join.slack.com/t/suprsendcommunity/shared_invite/zt-3932rw936-XNWY1RC8bsffh4if4ZyoXQ) or drop an email to us on [support@suprsend.com](mailto:support@suprsend.com)

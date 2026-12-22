@@ -1,146 +1,104 @@
 ---
 title: "Send and Track Events"
-description: "Use the SuprSend Android SDK to send and track user events from your app, pass event properties, and trigger notification workflows on real time user actions."
+description: "Track events from your Android app with the SuprSend SDK to trigger event-based workflows, pass event properties, and attribute events to a tenant."
 ---
 
-## Pre-Requisites
+### Pre-Requisites
 
-[Create User](/docs/android-create-user)
+- Integration of [Android SDK](/docs/integrate-android-sdk)
 
+- [Identify the user](/docs/integrate-android-sdk#integration). Before it, `track` returns a validation error and sends nothing.
 
-## Send Event
+## Trigger Events
 
-You can setup events on user actions in your app and configure workflows on top of it that triggers when the corresponding event is passed through App.
-Variables added in the template or workflow should be passed as event `properties`
-
-You can send Events from your app to SuprSend platform by using `ssApi.track()` method
+You can trigger events from client to SuprSend using `track` method. This can be used to trigger [event-based workflows](/docs/trigger-workflow#event-based-trigger). Pass the variables used in your template or workflow as event `properties`.
 
 <CodeGroup>
-  ```kotlin kotlin
-  //method
-  ssApi.track(eventName: String) //for single event
+  ```kotlin syntax
+  suspend fun track(
+      eventName: String,
+      properties: JSONObject? = null,
+      options: SuprSend.TrackOptions? = null
+  ): ApiResponse
+  ```
 
-  ssApi.track(eventName: String, properties: JSONObject) //for event with properties
+  ```kotlin Kotlin
+  // inside a coroutine
+  val response = SuprSend.shared.track(
+      "quote_requested",
+      JSONObject()
+          .put("quote_id", "QT-48213")
+          .put("origin", "Rotterdam")
+          .put("destination", "Hamburg")
+  )
 
-  //Sample to track an event
-  ssApi.track("clicked")
+  // attribute a single event to a tenant in multi-tenant workspaces
+  SuprSend.shared.track(
+      "quote_requested",
+      JSONObject().put("quote_id", "QT-48213"),
+      SuprSend.TrackOptions(tenantId = "freightco-eu")
+  )
+  ```
 
-  //Sample to track an event with one or more properties
-  ssApi.track("clicked", JSONObject().apply {
-      put("page", "Dashboard")
-      put("city", "Bangalore")
-  })
+  ```java Java
+  Map<String, Object> properties = new HashMap<>();
+  properties.put("quote_id", "QT-48213");
+  properties.put("origin", "Rotterdam");
+  properties.put("destination", "Hamburg");
+
+  SuprSend.getShared().track("quote_requested", new JSONObject(properties), response -> { });
+
+  // attribute a single event to a tenant in multi-tenant workspaces
+  SuprSend.getShared().track(
+          "quote_requested",
+          new JSONObject(properties),
+          new SuprSend.TrackOptions("freightco-eu"),
+          response -> { });
   ```
 </CodeGroup>
 
-<Warning>
-  **Naming Guideline:**
+| Properties  | Description                                                                                                                                                                                                                                                                                                                              |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| eventName\* | Name of the event. A blank name returns a validation error and sends nothing.                                                                                                                                                                                                                                                            |
+| properties  | Event properties, used in the workflow triggered by this event. Keys starting with `$` or `ss_` are reserved for SuprSend and are dropped.                                                                                                                                                                                              |
+| options     | `SuprSend.TrackOptions(tenantId)`. `tenantId` is needed only when your workspace has multiple tenants/brands. It attributes this single event to that tenant. Defaults to the active tenant set in `identify` or [changeTenant](/docs/integrate-android-sdk#change-active-tenant). Passing it here doesn't change the active tenant of the session. |
 
-  Event Name or Property Name does not start with **`$`** or **`ss_`**, as we have reserved these symbols for our internal events and property names.
+<Warning>
+If you are passing `tenantId` in event (or have set it via `identify` / `changeTenant`), make sure that tenant is included in the `scope.tenant_id` key while creating [userToken](/docs/client-authentication) passed during identifying user, else an error will be thrown due to scope mismatch.
 </Warning>
 
-### System Events tracked by SuprSend
+**Returns:** `ApiResponse`
+
+The Kotlin sample uses the `suspend` form. In Java, or in Kotlin outside a coroutine, pass a callback as the last argument. See [Calling the SDK](/docs/integrate-android-sdk#calling-the-sdk).
+
+<CodeGroup>
+  ```kotlin syntax
+  fun track(eventName: String, callback: ResponseCallback<ApiResponse>): Cancellable
+
+  fun track(eventName: String, properties: JSONObject?, callback: ResponseCallback<ApiResponse>): Cancellable
+
+  fun track(
+      eventName: String,
+      properties: JSONObject?,
+      options: SuprSend.TrackOptions?,
+      callback: ResponseCallback<ApiResponse>
+  ): Cancellable
+  ```
+</CodeGroup>
+
+## System events tracked by SuprSend
 
 The SuprSend SDK tracks the following notification events automatically to power delivery and engagement analytics. You don't need to call these yourself.
 
-| Event Name               | Description                                                                                                                 |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| $notification\_delivered | Will get tracked when the suprsend notification payload is received at SDK end.                                             |
-| $notification\_clicked   | Will get tracked when user either clicks the notification body or any action button in the notification.                    |
-| $notification\_dismiss   | Will get tracked when user dismisses the notification by left swiping the notification or by clicking on "Clear All" button |
+| Event Name               | Description                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| `$notification_delivered` | Tracked when a SuprSend push arrives on the device, including silent pushes.        |
+| `$notification_clicked`   | Tracked when the user taps the notification body or one of its buttons.             |
+| `$notification_dismiss`   | Tracked when the user dismisses the notification.                                   |
 
-## Advanced Concepts
+## Offline behaviour
 
-### 1. Super Properties
+The SDK sends every `track` call at once. It doesn't batch events.
 
-Super Properties are data that are always sent with events data. These super properties will be sent in each event after calling this method. Super Properties will be stored in local storage, and will persist across invocations of app.
-
-<AccordionGroup>
-  <Accordion title="Set Super Property" defaultOpen={false}>
-    There are some super properties that SuprSend SDK will send by default. Developer can set custom super properties as well with `ssApi.setSuperProperty()` method
-
-    <CodeGroup>
-      ```kotlin kotlin
-      //method
-
-      //for setting single super property
-      ssApi.setSuperProperty(key: String, value: Any)
-      //for setting multiple super properties
-      ssApi.setSuperProperties(properties: JSONObject)
-
-      //Example
-
-      //for setting single super property
-      ssApi.setSuperProperty("Location", "Banglore")
-      //for setting multiple super properties
-      ssApi.setSuperProperties(JSONObject().apply {
-          put("Location","XYZ")
-          put("Pincode", 1234567)
-          put("Amount", 99.99)
-      })
-      ```
-    </CodeGroup>
-
-    Default Super Properties tracked by SuprSend SDK:
-
-    | Super Property        | Description                                  | Sample Value     |
-    | --------------------- | -------------------------------------------- | ---------------- |
-    | $app\_version\_string | Version of your app                          | 0.0.1            |
-    | $app\_build\_number   | Build number of your app                     | 2                |
-    | $os                   | Operating system of the user                 | android          |
-    | $manufacturer         | Manufacturer of the user's device            | OnePlus          |
-    | $brand                | Brand of the user's device                   | OnePlus          |
-    | $model                | Model of the user's device                   | GM1901           |
-    | $device\_id           | Device id                                    | 89eead05a0150146 |
-    | $ss\_sdk\_version     | SuprSend SDK version                         | android-native/1.2.9 |
-    | $network              | Network on which the user is                 | wifi             |
-    | $connected            | Whether the user is connected to the network | true             |
-  </Accordion>
-
-  <Accordion title="Unset Super Property" defaultOpen={false}>
-    There are unset custom super properties with `ssApi.unSetSuperProperty()` method. This method will stop calling that property with every event trigger.
-
-    <CodeGroup>
-      ```kotlin kotlin
-      //method
-      ssApi.unSetSuperProperty(key: String)
-
-      //Example
-      ssApi.unSetSuperProperty("Location")
-      ```
-    </CodeGroup>
-  </Accordion>
-</AccordionGroup>
-
-### 2. Special Events
-
-Special events are some best use case events defined by SuprSend. You could call these events with some of their pre-defined properties.
-
-<Accordion title="Purchase Made" defaultOpen={false}>
-  You can call purchase made event if user is doing a transaction on your platform. You can pass property values like product id, product name, and amount in the event.
-
-  <CodeGroup>
-    ```kotlin kotlin
-    ssApi.purchaseMade(properties: JSONObject)
-    ssApi.purchaseMade(JSONObject().apply {
-                put("product_id", "P1")
-                put("product_name", "Car")
-                put("amount", "$15000")
-            })
-    ```
-  </CodeGroup>
-</Accordion>
-
-### 3. Flush Events
-
-SuprSend SDK automatically flushes events at an interval of 60 seconds, and on certain activities like app relaunch, etc. If you wish to flush a time sensitive event to SuprSend immediately, you can use the `ssApi.flush()` method.
-
-All the system tracked events are flushed immediately
-
-<CodeGroup>
-  ```kotlin kotlin
-  ssApi.flush()
-  ```
-</CodeGroup>
-
-***
+- If the device is offline, `track` returns a `NETWORK_ERROR` and the event isn't stored or retried. Check the response and send the event again if you need it.
+- The three system events above are the exception. If the device is offline, the SDK stores up to 100 of them and sends them when the connection is back. It checks every 10 seconds.
