@@ -60,6 +60,10 @@ brief; human comments on the issue override it (they often answer open questions
    `docs-ui-flows`: write or update the flow file, run it in capture mode, look at every
    image, and write the step text from what the browser actually clicked. Commit the
    flow file and the images with the docs change.
+   Don't leave a `{/* SCREENSHOT */}` placeholder you could have filled. If
+   `brief.human_answers` includes an image, download it to `images/docs/<page-topic>.png`
+   and use it, with alt text that says what it shows. If a capture fails, retry the flow
+   once before you fall back to a placeholder, and say in the summary's Gaps why it failed.
 5. **Self-review** with `suprsend-docs-writer/references/review-checklist.md`. Fix every
    Blocker and Should-fix before committing.
 6. **Local checks** (tooling is installed by the workflow):
