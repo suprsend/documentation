@@ -12,6 +12,14 @@ Integration of [iOS SDK](/docs/ios-integration).
 let feed: Feed = SuprSend.shared.feeds.initialize(options: IFeedOptions?)
 ```
 
+`options` is optional. When you pass it, `tenantId`, `pageSize` and `host` have no default value, so pass `nil` for the ones you don't need:
+
+```swift
+let feed = SuprSend.shared.feeds.initialize(
+    options: IFeedOptions(tenantId: nil, pageSize: 20, host: nil)
+)
+```
+
 **Options**
 
 | Parameter | Type | Description |
@@ -52,8 +60,9 @@ feed.initializeSocketConnection()
 **Keep exactly one active socket per feed.** Multiple live sockets cause
 duplicated events, doubled badge increments, and inflated counts. Avoid:
 
-- **Recreating the feed without teardown.** `removeAll()` (or
-  `removeInstance(_:)`) the old feed _before_ calling `feeds.initialize(...)` again.
+- **Recreating the feed without teardown.** Call `removeAll()`, or release the old
+  feed, _before_ calling `feeds.initialize(...)` again. `removeInstance(_:)` alone
+  doesn't close the socket (see [Removing Feed](#removing-feed)).
 - **Owning the feed somewhere short-lived.** A feed re-created with its view
   opens a socket each time; own it in a single, stable place and reuse it.
 - **Skipping cleanup on dismiss/logout.** An unclosed socket keeps running in
@@ -107,11 +116,11 @@ feed.emitter
 
 ### Removing Feed
 
-Removes the feed client and aborts its socket connection.
+`removeAll()` removes every feed instance and closes their socket connections. `removeInstance(_:)` only removes that instance from the SDK's list of feeds and doesn't close its socket. The socket closes when the feed object is released, so drop your own reference to the feed as well. `removeAll()` no longer covers a feed you removed with `removeInstance(_:)`.
 
 ```swift
-SuprSend.shared.feeds.removeInstance(feed)  // one instance
-SuprSend.shared.feeds.removeAll()           // all active inbox instances
+SuprSend.shared.feeds.removeInstance(feed)  // one instance: removed from the SDK's list, socket closes when the feed is released
+SuprSend.shared.feeds.removeAll()           // all active inbox instances: removed and their sockets closed
 ```
 
 ```swift

@@ -1,36 +1,52 @@
 ---
 title: "Mobile Push Setup"
-description: "Integrate Firebase Cloud Messaging FCM push into your Android app with SuprSend, including Firebase project setup, service account keys, and SDK installation."
+description: "Set up Firebase Cloud Messaging push in your Android app with the SuprSend SDK: Firebase setup, the messaging service, notification permission, and click handling."
 ---
+
+### Pre-Requisites
+
+- Integration of [Android SDK](/docs/integrate-android-sdk)
 
 ## Integration Steps
 
 <Steps>
   <Step title="Create Firebase project in firebase console">
-    To start sending notifications from FCM, you'll have to first create a firebase project. Create firebase project and application in [firebase console](https://firebase.google.com/) with your applications package name which you can find in *`MainApplication.java`* or *`AndroidManifest.xml`*
+    To start sending notifications from FCM, you'll have to first create a firebase project. Create firebase project and application in [firebase console](https://firebase.google.com/) with your application's package name. You can find the package name in your app's `build.gradle` (`applicationId`) or in `AndroidManifest.xml`.
+  </Step>
+
+  <Step title="Add FCM as a vendor in SuprSend">
+    SuprSend sends pushes through your Firebase project, so it needs that project's service account key.
+
+    1. In the Firebase console, open **Project settings**, go to the **Service accounts** tab and click **Generate new private key**. This downloads a service account JSON file.
+
+       <Frame>
+         <img src="/images/docs/e2d76a2-Group_6.png" />
+       </Frame>
+
+    2. On the SuprSend dashboard, go to the vendor page, open **Android Push -> FCM** and add the service account key file.
+
+    Refer to the [Firebase FCM vendor guide](/docs/firebase-fcm-androidpush) for details.
   </Step>
 
   <Step title="Adding google-services.json">
-    You can get your Service Account JSON by [following these instructions](https://firebase.google.com/docs/cloud-messaging/auth-server#provide_credentials_manually). Download **google-services.json** and add the file inside your android>app folder.
+    In the Firebase console, download **google-services.json** for your Android app and add it to your app module's folder (usually `app/`).
 
-    <Frame>
-      <img src="/images/docs/e2d76a2-Group_6.png" />
-    </Frame>
+    This file is your app's Firebase configuration. It is not the service account file from the previous step.
   </Step>
 
   <Step title="Adding Firebase dependencies and plugins">
-    Add below dependency inside projects *build.gradle* inside dependencies
+    Add below dependency inside project's *build.gradle* inside dependencies
 
     <CodeGroup>
       ```groovy build.gradle
       dependencies {
-              ...
-              classpath 'com.google.gms:google-services:4.3.10' // or latest version
+          ...
+          classpath 'com.google.gms:google-services:4.3.10' // or latest version
       }
       ```
     </CodeGroup>
 
-    Add below plugin inside apps *build.gradle*
+    Add below plugin inside app's *build.gradle*
 
     <CodeGroup>
       ```groovy build.gradle
@@ -38,11 +54,11 @@ description: "Integrate Firebase Cloud Messaging FCM push into your Android app 
       ```
     </CodeGroup>
 
-    Add below dependency inside apps *build.gradle* inside dependencies
+    The SDK already depends on `firebase-messaging` 23.0.6. If your app writes its own `FirebaseMessagingService` (second option in the next step), add the dependency to your app as well, at 23.0.6 or later.
 
     <CodeGroup>
       ```groovy build.gradle
-      implementation("com.google.firebase:firebase-messaging:22.0.0") // or latest version
+      implementation("com.google.firebase:firebase-messaging:23.0.6") // or later
       ```
     </CodeGroup>
   </Step>
@@ -52,13 +68,13 @@ description: "Integrate Firebase Cloud Messaging FCM push into your Android app 
 
     <AccordionGroup>
       <Accordion title="Token Generation and Notification handled By SDK [Recommended]" defaultOpen={false}>
-        You may use this option if all of your android push notifications are to be handled via SuprSend SDK. We recommend you to use this method as it is just a single step process to just register the service in your application manifest and everything else will be ready.
+        Use this option if all of your Android push notifications are sent through SuprSend. Register the SDK's service in your app's manifest and everything else is ready.
+
+        The `POST_NOTIFICATIONS` permission is needed if you target API 33 (Android 13) or higher.
 
         <CodeGroup>
           ```xml AndroidManifest.xml
-
           <uses-permission android:name="android.permission.INTERNET" />
-          <!--If you are targeting to API 33 (Android 13) you will additional need to add POST_NOTIFICATIONS -->
           <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
           <service
@@ -71,129 +87,291 @@ description: "Integrate Firebase Cloud Messaging FCM push into your Android app 
           </service>
           ```
         </CodeGroup>
+
+        With this service, the SDK:
+
+        - fetches the FCM token on `initialize`
+        - adds the token to the user at `identify`
+        - picks up the new token when FCM rotates it
+        - shows SuprSend notifications and tracks their delivery, clicks and dismissals
       </Accordion>
 
       <Accordion title="Token Generation and Notification handled By Your Application" defaultOpen={false}>
-        Since your service is registered in the app manifest, to render the push notification directed from SuprSend server you will have to add the below code to your service.
+        Use this option when your app must own the `FirebaseMessagingService`. For example, you use several push providers, or you mix SuprSend notifications with your own push types or data messages.
+
+        Firebase allows only one `FirebaseMessagingService` per app. Register your service in the manifest and do not declare `SSFirebaseMessagingService`. The `POST_NOTIFICATIONS` permission is needed if you target API 33 (Android 13) or higher.
 
         <CodeGroup>
-          ```kotlin kotlin
-          class YourFirebaseMessagingService : FirebaseMessagingService() {
+          ```xml AndroidManifest.xml
+          <uses-permission android:name="android.permission.INTERNET" />
+          <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-              override fun onMessageReceived(remoteMessage: RemoteMessage) {
-                  // Renders the notification only if the payload was sent by SuprSend
-                  SSNotificationHelper.showFCMNotification(applicationContext, remoteMessage)
-              }
+          <service
+              android:name=".fcm.AppFirebaseMessagingService"
+              android:exported="false">
+              <intent-filter>
+                  <action android:name="com.google.firebase.MESSAGING_EVENT" />
+              </intent-filter>
+          </service>
+          ```
+        </CodeGroup>
+
+        Then add the below code to your service:
+
+        - In `onNewToken`, pass the new token to SuprSend. The SDK still fetches the first token on `initialize` and adds it to the user at `identify`, so you don't need to fetch the token yourself.
+        - In `onMessageReceived`, call `SSNotificationHelper.showFCMNotification` for SuprSend payloads. The SDK shows the notification and tracks its delivery, clicks and dismissals.
+
+        <CodeGroup>
+          ```kotlin Kotlin
+          import app.suprsend.SuprSend
+          import app.suprsend.base.ResponseCallback
+          import app.suprsend.notification.SSNotificationHelper
+          import app.suprsend.notification.getCustomPushData
+          import app.suprsend.notification.isSuprSendRemoteMessage
+          import com.google.firebase.messaging.FirebaseMessagingService
+          import com.google.firebase.messaging.RemoteMessage
+
+          class AppFirebaseMessagingService : FirebaseMessagingService() {
 
               override fun onNewToken(token: String) {
-                  SSApi.getInstance().getUser().setAndroidFcmPush(token)
+                  // adds the new token to the signed-in user
+                  SuprSend.shared.user.addFcmPush(token, ResponseCallback { })
+              }
+
+              override fun onMessageReceived(remoteMessage: RemoteMessage) {
+                  if (remoteMessage.isSuprSendRemoteMessage()) {
+                      // SuprSend notification: the SDK shows and tracks it
+                      SSNotificationHelper.showFCMNotification(applicationContext, remoteMessage)
+
+                      // optional: read the extra data keys of your SuprSend template
+                      val customData = remoteMessage.getCustomPushData()
+                  } else {
+                      // any other push: build your own notification or handle the data payload
+                  }
+              }
+          }
+          ```
+
+          ```java Java
+          import androidx.annotation.NonNull;
+          import app.suprsend.SuprSend;
+          import app.suprsend.notification.SSNotificationHelper;
+          import app.suprsend.notification.SSNotificationHelperKt;
+          import com.google.firebase.messaging.FirebaseMessagingService;
+          import com.google.firebase.messaging.RemoteMessage;
+          import java.util.Map;
+
+          public class AppFirebaseMessagingService extends FirebaseMessagingService {
+
+              @Override
+              public void onNewToken(@NonNull String token) {
+                  // adds the new token to the signed-in user
+                  SuprSend.getShared().getUser().addFcmPush(token, response -> { });
+              }
+
+              @Override
+              public void onMessageReceived(@NonNull RemoteMessage remoteMessage) {
+                  if (SSNotificationHelperKt.isSuprSendRemoteMessage(remoteMessage)) {
+                      // SuprSend notification: the SDK shows and tracks it
+                      SSNotificationHelper.INSTANCE.showFCMNotification(getApplicationContext(), remoteMessage);
+
+                      // optional: read the extra data keys of your SuprSend template
+                      Map<String, String> customData = SSNotificationHelperKt.getCustomPushData(remoteMessage);
+                  } else {
+                      // any other push: build your own notification or handle the data payload
+                  }
               }
           }
           ```
         </CodeGroup>
+
+        With your own service, the `onPushPayloadReceived` callback (see [Notification callbacks](#notification-callbacks)) isn't called. Your `onMessageReceived` gets every message instead.
       </Accordion>
     </AccordionGroup>
   </Step>
 
-  <Step title="Sending the FCM token to SuprSend">
+  <Step title="Asking for permission - Android 13 (API 33)">
+    From Android 13, apps need the user's permission to show notifications. Without it, the SDK still tracks a SuprSend push as delivered, but doesn't show it.
+
     <CodeGroup>
-      ```kotlin kotlin
-      class YourApplication : Application() {
+      ```kotlin YourActivity.kt
+      import android.Manifest
+      import android.content.Intent
+      import android.net.Uri
+      import android.os.Build
+      import android.os.Bundle
+      import android.provider.Settings
+      import androidx.activity.result.contract.ActivityResultContracts
+      import androidx.appcompat.app.AlertDialog
+      import androidx.appcompat.app.AppCompatActivity
 
-          override fun onCreate() {
-          FirebaseMessaging.getInstance().token.addOnCompleteListener(OnCompleteListener { task ->
-              if (!task.isSuccessful) {
-                  Log.w(TAG, "Fetching FCM registration token failed", task.exception)
-                  return@OnCompleteListener
+      class YourActivity : AppCompatActivity() {
+
+          private val activityResultLauncher =
+              registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted: Boolean ->
+                  if (!isGranted) {
+                      // explain why the notification permission matters, then open the app settings
+                      AlertDialog.Builder(this)
+                          .setView(R.layout.notification_permission_desc)
+                          .setTitle(getString(R.string.app_name))
+                          .setPositiveButton("Proceed") { _, _ ->
+                              val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                  addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                  data = Uri.fromParts("package", packageName, null)
+                              }
+                              startActivity(intent)
+                          }
+                          .setNegativeButton("Deny") { _, _ -> }
+                          .show()
+                  }
               }
-              val fcmToken = task.result
-              ssApi.getUser().setAndroidFcmPush(fcmToken)
-          })
 
-          //or if you are on older FCM version
-
-          val fcmToken  = FirebaseInstanceId.getInstance().token
-          ssApi.getUser().setAndroidFcmPush(fcmToken)
+          override fun onCreate(savedInstanceState: Bundle?) {
+              super.onCreate(savedInstanceState)
+              if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                  activityResultLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+              }
           }
+      }
+      ```
+    </CodeGroup>
+
+    If the androidx dependency is not present then you will have to add the below dependency in your app dependencies
+
+    <CodeGroup>
+      ```kotlin app/build.gradle.kts
+      dependencies {
+          implementation("androidx.appcompat:appcompat:1.3.1")
       }
       ```
     </CodeGroup>
   </Step>
 </Steps>
 
-### Asking for permission -Android 13(API-33)
+## Notification callbacks
 
+Listen for pushes and notification taps, for example to log them or to route the user yourself. Set the listener in `Application.onCreate`, after `initialize`.
 
 <CodeGroup>
-  ```kotlin YourActivity.kt
-  import android.Manifest
-  import android.annotation.SuppressLint
-  import android.content.Intent
-  import android.net.Uri
-  import android.os.Build
-  import android.os.Bundle
-  import android.provider.Settings
-  import android.util.Log
-  import android.widget.Toast
-  import androidx.activity.result.contract.ActivityResultContracts
-  import androidx.appcompat.app.AlertDialog
-  import androidx.appcompat.app.AppCompatActivity
-  import androidx.viewpager.widget.ViewPager
-  import com.google.firebase.messaging.FirebaseMessaging
-  import org.json.JSONObject
-
-  class YourActivity : AppCompatActivity() {
-      private val activityResultLauncher = registerForActivityResult(ActivityResultContracts.RequestPermission()) { isGranted: Boolean ->
-          if (!isGranted) {
-              // You can show a dialog which explains the intent of this permission request of how it is important for certain features of your app to work
-              AlertDialog.Builder(this)
-                  .setView(R.layout.notification_permission_desc)
-                  .setTitle(getString(R.string.app_name))
-                  .setPositiveButton("Proceed") { _, _ ->
-                      val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                      intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                      val uri: Uri = Uri.fromParts("package", packageName, null)
-                      intent.data = uri
-                      startActivity(intent)
-                  }
-                  .setNegativeButton("Deny") { _, _ ->
-                  }.show()
-          }
+  ```kotlin Kotlin
+  SuprSend.setNotificationCallback(object : NotificationCallbackListener {
+      override fun onPushPayloadReceived(context: Context, data: Map<String, String>) {
+          // every FCM message that SSFirebaseMessagingService receives, SuprSend or not
       }
 
-      override fun onCreate(savedInstanceState: Bundle?) {
-         super.onCreate(savedInstanceState)
-         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-              activityResultLauncher.launch(
-                  Manifest.permission.POST_NOTIFICATIONS
-              )
-          }
+      override fun onNotificationClicked(notificationActionVo: NotificationActionVo, data: Map<String, String>) {
+          // the user tapped a SuprSend notification's body or one of its buttons
       }
-  }
+  })
+  ```
+
+  ```java Java
+  SuprSend.Companion.setNotificationCallback(new NotificationCallbackListener() {
+      @Override
+      public void onPushPayloadReceived(@NonNull Context context, @NonNull Map<String, String> data) { }
+
+      @Override
+      public void onNotificationClicked(@NonNull NotificationActionVo notificationActionVo, @NonNull Map<String, String> data) { }
+  });
   ```
 </CodeGroup>
 
+| Callback                | When it's called                                                                                                                                                                                                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `onPushPayloadReceived` | For every FCM message `SSFirebaseMessagingService` receives, SuprSend or not, with the message's `data`. Not called when your app uses its own service.                                                                                                                                                |
+| `onNotificationClicked` | When the user taps a SuprSend notification's body or one of its buttons, before the SDK opens the link. `notificationActionVo` has the `link`, the button `id` and `title`, and `notificationActionType` (`BODY` or `BUTTON`). `data` has the extra data keys of your template. Optional to override. |
 
-If the androidx dependency is not present then you will have to add the below dependency in your app dependencies
+## Handling deep links
+
+When the user taps a SuprSend notification, the SDK tracks the click and then opens the `link` of the notification body or button with an `ACTION_VIEW` intent. If there's no link, it opens your app's launcher activity.
+
+To handle a link inside your app, declare an intent filter for its scheme.
 
 <CodeGroup>
-  ```Text app/build.gradle.kts
-  dependencies {
-  	implementation("androidx.appcompat:appcompat:1.3.1")
-  }
+  ```xml AndroidManifest.xml
+  <activity android:name=".MainActivity" android:exported="true">
+      <intent-filter>
+          <action android:name="android.intent.action.VIEW" />
+          <category android:name="android.intent.category.DEFAULT" />
+          <category android:name="android.intent.category.BROWSABLE" />
+          <data android:scheme="routewise" />
+      </intent-filter>
+  </activity>
   ```
 </CodeGroup>
 
-<Tip>
-  **How to identify if notification is sent by SuprSend?**
+With this filter, a notification with the link `routewise://quotes/QT-48213` opens `MainActivity`.
 
-  If notification payload contains key **supr\_send\_n\_pl** then simply consider this as payload sent from suprsend and pass the payload to suprsend SDK by:
+## Tracked notification events
 
-  ```kotlin kotlin
-  if (remoteMessage.data.containsKey("supr_send_n_pl")) {
-      SSNotificationHelper.showSSNotification(applicationContext, remoteMessage.data["supr_send_n_pl"])
-  }
+The SDK sends these events itself for the SuprSend notifications it shows, through `SSFirebaseMessagingService` or `SSNotificationHelper.showFCMNotification`. You don't need to call anything.
+
+| Event                     | Sent when                                         |
+| ------------------------- | ------------------------------------------------- |
+| `$notification_delivered` | A SuprSend push arrives, including silent pushes. |
+| `$notification_clicked`   | The user taps the notification body or a button.  |
+| `$notification_dismiss`   | The user dismisses the notification.              |
+
+If the device is offline, the SDK stores these events and sends them when the connection is back.
+
+<Warning>
+  Call `SuprSend.shared.notificationClicked(notificationActionVo)` only if your app builds the notification for a SuprSend payload itself instead of using `showFCMNotification`. For notifications the SDK shows, it would count the click twice.
+</Warning>
+
+## Notification icon
+
+The SDK picks the notification's small icon in this order:
+
+1. The drawable named in the push payload (`smallIconIdentifierName`), if your app has it.
+2. A drawable in your app named `ic_suprsend_app_icon`.
+3. The SDK's default icon.
+
+Add a monochrome `ic_suprsend_app_icon` drawable to your app (for example `res/drawable/ic_suprsend_app_icon.xml`) so that SuprSend notifications show your app's icon.
+
+## Get the device's FCM token
+
+<CodeGroup>
+  ```kotlin Kotlin
+  val token: String? = SuprSend.shared.getFcmToken()
   ```
-</Tip>
 
-***
+  ```java Java
+  String token = SuprSend.getShared().getFcmToken();
+  ```
+</CodeGroup>
+
+This returns the device's FCM token as the SDK saved it. The SDK fetches it on `initialize`, and `SSFirebaseMessagingService` updates it when FCM rotates it. Reading it sends nothing.
+
+It returns `null`:
+
+- before `initialize`
+- on a fresh install, before Firebase returns the first token
+- when Firebase isn't set up in the app
+
+With your own service, a rotated token is saved here only on the next `initialize`.
+
+## Unsubscribe the device on logout
+
+Call `reset` with `unSubscribeNotification` as `true` on logout. The SDK removes this device's FCM token from the user and then clears the session.
+
+<CodeGroup>
+  ```kotlin Kotlin
+  SuprSend.shared.reset(unSubscribeNotification = true)
+  ```
+
+  ```java Java
+  SuprSend.getShared().reset(true, response -> { });
+  ```
+</CodeGroup>
+
+## Reference
+
+| Step                          | API                                                                | Description                                                                                                                           |
+| ----------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Detect SuprSend payload       | `remoteMessage.isSuprSendRemoteMessage()`                          | Checks for the `supr_send_n_pl` key in `RemoteMessage.data`.                                                                          |
+| Show SuprSend notification    | `SSNotificationHelper.showFCMNotification(context, remoteMessage)` | Shows the notification and tracks it. Does nothing if the message is not a SuprSend payload.                                          |
+| Read template data            | `remoteMessage.getCustomPushData()`                                | The message's `data` without `supr_send_n_pl`: the extra data keys of your SuprSend template.                                         |
+| Register FCM token (rotation) | `user.addFcmPush(token, callback)` in `onNewToken`                 | Sends the token for the signed-in user. Needed only with your own service.                                                            |
+| Read the device's FCM token   | `SuprSend.shared.getFcmToken()`                                    | The token the SDK saved on `initialize`. `null` until Firebase returns one.                                                           |
+| Listen to pushes and taps     | `SuprSend.setNotificationCallback(listener)`                       | See [Notification callbacks](#notification-callbacks).                                                                                |
+| Unsubscribe this device       | `SuprSend.shared.reset(unSubscribeNotification = true)`            | On logout: removes this device's token from the user, then clears the session.                                                        |
