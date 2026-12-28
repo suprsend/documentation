@@ -59,7 +59,11 @@ brief; human comments on the issue override it (they often answer open questions
    edit describes dashboard steps or has `{/* SCREENSHOT */}` placeholders, follow
    `docs-ui-flows`: write or update the flow file, run it in capture mode, look at every
    image, and write the step text from what the browser actually clicked. Commit the
-   flow file and the images with the docs change.
+   flow file and the images with the docs change. A `{/* SCREENSHOT */}` placeholder is
+   the last resort: first use any image the owner attached in `brief.human_answers`
+   (save it under `images/docs/`, with alt text saying what it shows), and if a capture
+   fails, retry the flow once. Only then leave the placeholder and list it under Gaps in
+   the PR body.
 5. **Self-review** with `suprsend-docs-writer/references/review-checklist.md`. Fix every
    Blocker and Should-fix before committing.
 6. **Local checks** (tooling is installed by the workflow):

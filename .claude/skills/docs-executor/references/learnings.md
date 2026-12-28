@@ -10,6 +10,7 @@ Once a rule is absorbed into SKILL.md itself, the learner moves the entry to
 
 ## Active
 
+- **2026-12-28** (PR #350, #346; weekly consolidation) — The owner filled a `{/* SCREENSHOT */}` placeholder by hand twice: on #350 the image was already in `brief.human_answers`, and on #346 the capture failed once and wasn't retried. → Use an attached image, retry the capture, and only then leave a placeholder, listed under Gaps (SKILL.md 4b).
 - **2026-12-09** (PR #345) — A CLI block was fenced ```` ```bash norun ````, and the page showed "norun" as its title; the owner switched it to ```` ```shellscript ````. → Follow `suprsend-docs-writer` → "Samples that can't run" (SKILL.md step 4).
 
 ## Absorbed
