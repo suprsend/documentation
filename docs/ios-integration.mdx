@@ -14,7 +14,7 @@ Already using the SDK on `1.x`? See [Migrating to v2 from v1](/docs/ios-migratio
 
 ## Installation
 
-There are two ways you can install SuprSend SDK into your app:
+The SDK supports iOS 15.0 and above. There are two ways you can install SuprSend SDK into your app:
 
 <Accordion title="Swift Package Manager (SPM)" defaultOpen={false}>
     In Xcode, go to File > AddPackages to add a new dependency.
@@ -23,18 +23,30 @@ There are two ways you can install SuprSend SDK into your app:
 
     In second dialog box, select your project's target from dropdown and click `Add Package` button.
 
+    <Note>
+      **Which product?** Add the `SuprSend` product and write `import SuprSend`. The `SuprSendSwift` product (from `2.1.2`) is the same SDK under the module name CocoaPods uses. Use it only for code that must build with both SPM and CocoaPods, and don't use the `SuprSend.` prefix there: write `SuprSendClient.shared` and `SuprSendSwift.Options` instead of `SuprSend.shared` and `SuprSend.Options`.
+    </Note>
+
 </Accordion>
 <Accordion title="Cocoapods" defaultOpen={false}>
-  **For SDK version `1.1.0` onwards**, add the SDK to your Podfile using the GitHub source and run `pod install`:
+  Add the SDK to your Podfile using the GitHub source and run `pod install`:
 
   <CodeGroup>
   ```ruby Podfile
-  pod 'SuprSendSwift', :git => 'https://github.com/suprsend/suprsend-swift-sdk.git', :tag => '2.1.1'
+  pod 'SuprSendSwift', :git => 'https://github.com/suprsend/suprsend-swift-sdk.git', :tag => '2.2.0'
   ```
   </CodeGroup>
 
-  **For SDK versions till `1.0.1`**, add the SuprSendSwift SDK to your Podfile as `pod "SuprSendSwift"` and run `pod install` to install the SDK.
+  Keep the `:git` and `:tag` options. The CocoaPods registry has only versions `1.0.0` and `2.0.0`, so a plain `pod "SuprSendSwift"` installs `2.0.0`.
+
+  <Note>
+    With CocoaPods the module is named `SuprSendSwift`. Write `import SuprSendSwift` where the code samples in these docs show `import SuprSend`, and `SuprSendClient.shared` where they show `SuprSend.shared`.
+  </Note>
 </Accordion>
+
+<Warning>
+  Use the same package manager for your app and its [Notification Service Extension](/docs/ios-apns-push#changes-in-notification-service-extension). Mixing them can fail the build while linking, with errors like `Undefined symbol: SuprSend.SuprSendNotificationService`.
+</Warning>
 
 ## Integration
 
@@ -71,7 +83,7 @@ SuprSend.shared.configure(publicKey: "YOUR_PUBLIC_API_KEY")
     | distinctId\*     | Unique identifier to identify a user across platform.                                                                                                                                                                |
     | userToken        | Mandatory when enhanced security mode is on. This is ES256 JWT token generated in your server-side. Refer [docs](/docs/client-authentication#enhanced-security-mode-with-signed-user-token) to create userToken.     |
     | tenantId         | Needed only when your workspace has multiple tenants/brands. Scopes the identified user's activity to that tenant. Its value must match `scope.tenant_id` in the `userToken` payload, else it raises a scoping error. |
-    | refreshUserToken | This function is called by SDK internally to get new userToken before existing token is expired. The returned string is used as the new userToken.                                                                   |
+    | refreshUserToken | This function is called by SDK internally to get new userToken when existing token is expired or about to expire, before making any api call. The returned string is used as the new userToken.                      |
 
     **Returns:** `async -> APIResponse`
 
@@ -93,8 +105,13 @@ SuprSend.shared.configure(publicKey: "YOUR_PUBLIC_API_KEY")
     <CodeGroup>
       ```swift syntax
      await SuprSend.shared.reset()
+
+     // keep this device's push token attached to the user
+     await SuprSend.shared.reset(options: ResetOption(unsubscribePush: false))
       ```
     </CodeGroup>
+
+    Reset clears the identified user, the `userToken`, the active tenant and cached preferences, and removes all feed instances. By default it also removes this device's push token from the user. Pass `ResetOption(unsubscribePush: false)` to keep the token attached.
 
     **Returns:** `async -> APIResponse`
 
@@ -107,23 +124,30 @@ Use the below method to switch the active tenant of identified user. This is mea
 
 <CodeGroup>
   ```swift syntax
-  SuprSend.shared.changeTenant(tenantId: "TENANT_ID")
+  let response = await SuprSend.shared.changeTenant(tenantId: "TENANT_ID", pushTokenAction: .none)
   ```
 </CodeGroup>
 
-| Properties | Description                                                                                                                                 |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| tenantId\* | Tenant to switch to. Used by subsequent preferences requests and newly initialized feeds. Must be one of the tenants scoped in `userToken`. |
+| Properties      | Description                                                                                                                                                                                                                                                                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| tenantId        | Tenant to switch to. Used by subsequent events, user profile and location updates, preferences requests and newly initialized feeds. Must be one of the tenants scoped in `userToken`. Pass `nil` or an empty string to clear the active tenant, so later calls use the default tenant (from `2.2.0`). |
+| pushTokenAction | What to do with the device's push token. `.none` (default) leaves it attached to the current tenant. `.copy` attaches it to the new tenant as well. `.move` detaches it from the current tenant and attaches it to the new tenant.                                                                    |
+
+**Returns:** `async -> APIResponse`
 
 <Note>
   Already running feed instances keep the tenant they were initialized with - re-initialize the feed to reflect the new tenant, and call `getPreferences` again to load the new tenant's data.
+
+  With `.copy` or `.move`, if the device has no push token the tenant switch still succeeds. If detaching the token fails for `.move`, the tenant isn't switched and the error is returned. If attaching the token to the new tenant fails, the active tenant is restored (and the token is re-attached to it for `.move`) and the error is returned.
+
+  `changeTenant` is `async` from `2.1.0` onwards - call it with `await` (previously it was synchronous and returned nothing).
 </Note>
 
 ## Response Structure
 
 <CodeGroup>
   ```swift syntax
-  struct APIResponse {
+  class APIResponse {
     /// The status of the response (success or error).
     public let status: ResponseStatus
 

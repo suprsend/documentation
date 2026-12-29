@@ -51,6 +51,17 @@ await SuprSend.shared.user.removeSMS(String)
 await SuprSend.shared.user.addWhatsapp(String)
 await SuprSend.shared.user.removeWhatsapp(String)
 
+// slack and ms teams take the channel details as an Encodable object
+await SuprSend.shared.user.addSlack(Encodable)
+await SuprSend.shared.user.removeSlack(Encodable)
+
+await SuprSend.shared.user.addMSTeams(Encodable)
+await SuprSend.shared.user.removeMSTeams(Encodable)
+
+// APNs device token
+await SuprSend.shared.user.addiOSPush(String)
+await SuprSend.shared.user.removeiOSPush(String)
+
 ````
 </CodeGroup>
 
@@ -181,12 +192,12 @@ await SuprSend.shared.user.setOnce(properties: ["first_login": "2021-11-02", "DO
 
 <Accordion title='Increment'>
 
-Add the given amount to an existing user property. If the user does not already have the associated property, the amount will be added to zero. To reduce a property, provide a negative number as the value.
+Add the given amount to an existing user property. If the user does not already have the associated property, the amount will be added to zero. To reduce a property, provide a negative number as the value. The amount can be any number type (`Int`, `Double`, `Float`, ...) and is sent at that type's full precision. Before `2.2.0` the amount was a `Float`, so it was rounded to about 7 significant digits.
 
 <CodeGroup>
   ```swift syntax
-  await SuprSend.shared.user.increment(key: String, value: Float)
-  await SuprSend.shared.user.increment(properties: [String: Float])
+  await SuprSend.shared.user.increment(key: String, value: Number) // Int, Double, Float, ...
+  await SuprSend.shared.user.increment(properties: [String: Number])
   ```
 
 ```swift example
@@ -198,5 +209,61 @@ await SuprSend.shared.user.increment(properties: ["login_count": 1, "order_count
 </Accordion>
 
 <Note>Keys starting with `ss_` or `$` are reserved and will be ignored.</Note>
+
+## Location
+
+When [geofencing](/docs/geofence) is enabled, use `setLocation` to send the user's location to SuprSend for server-side geofence detection. The location is recorded against the active tenant set in `identify` or [changeTenant](/docs/ios-integration#change-active-tenant), or against the `default` tenant if none is set. This method is available from SDK version `2.2.0`.
+
+The SDK does not read the device location or ask for location permission. Get the location in your app, for example from `CLLocationManager`, and pass it to this method.
+
+<CodeGroup>
+  ```swift syntax
+  await SuprSend.shared.user.setLocation(
+      lat: Double,
+      lng: Double,
+      accuracyMeters: Double,
+      recordedAt: Date = Date(),
+      permission: LocationPermission? = nil,
+      precision: String? = nil
+  )
+  ```
+
+```swift example
+// inside CLLocationManagerDelegate
+func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    guard let location = locations.last else { return }
+    Task {
+        await SuprSend.shared.user.setLocation(
+            lat: location.coordinate.latitude,
+            lng: location.coordinate.longitude,
+            accuracyMeters: location.horizontalAccuracy,
+            recordedAt: location.timestamp,
+            permission: manager.authorizationStatus == .authorizedAlways ? .always : .whileUsing,
+            precision: manager.accuracyAuthorization == .fullAccuracy ? "fullAccuracy" : "reducedAccuracy"
+        )
+    }
+}
+```
+
+</CodeGroup>
+
+| Properties       | Description                                                                                                                                                                      |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| lat\*            | Latitude, between -90 and 90.                                                                                                                                                    |
+| lng\*            | Longitude, between -180 and 180.                                                                                                                                                 |
+| accuracyMeters\* | Accuracy radius in meters, must be 0 or more. SuprSend accepts but drops locations with accuracy above 500 meters.                                                               |
+| recordedAt       | Time the location was captured. Defaults to the current time. SuprSend drops locations recorded more than 10 minutes ago.                                                        |
+| permission       | Location permission state: `.always`, `.whileUsing`, `.granted`, `.denied`, `.restricted`, `.prompt` or `.unknown`. Left out of the request when not passed.                     |
+| precision        | The location precision the user granted, as iOS reports it in `accuracyAuthorization`: `fullAccuracy` or `reducedAccuracy`. Sent as passed. Left out of the request when not passed. |
+
+If `lat`, `lng` or `accuracyMeters` is out of range, the method returns a validation error and sends nothing.
+
+<Warning>
+If you are using a userToken, make sure the active tenant is included in the `scope.tenant_id` key while creating [userToken](/docs/client-authentication), else an error will be thrown due to scope mismatch.
+</Warning>
+
+**Returns:** `async -> APIResponse`
+
+See [Geofences](/docs/geofence) for the full flow: creating geofences, building workflows, and understanding the events.
 
 ---

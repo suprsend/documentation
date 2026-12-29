@@ -1,0 +1,632 @@
+---
+title: "Preferences"
+description: "Build a notification preference center in your Flutter app with SuprSend SDK methods to fetch, display, and update user channel and category opt-ins."
+---
+
+### Pre-Requisites
+
+- Integration of [Flutter SDK](/docs/flutter-integration), with the user identified
+
+- [Configure preference categories](/docs/user-preferences#setting-up-preference-categories) on SuprSend dashboard
+
+## Understanding preference structure
+
+This is how a typical preference page will look like:
+
+<Frame>
+  <img
+    src="/images/docs/full-pref-structure.png"
+    alt="Preference page with category sections and overall channel preferences"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+Preference Page contains 2 sections:
+
+1. Category-level preference settings (Sections)
+
+   - [Sections](#1-1-sections)
+
+   - [Categories](#1-2-categories)
+
+   - [Category channels](#1-3-category-channels)
+
+     <Frame>
+       <img
+         src="/images/docs/mobile-preferences-1.png"
+         alt="Category-level preferences on mobile"
+         style={{
+           width: "100%",
+           height: "350px",
+           objectFit: "contain",
+         }}
+       />
+     </Frame>
+
+2. [Overall Channel-level preference](#2-overall-channel-preferences)
+
+<Frame>
+  <img
+    src="/images/docs/mobile-preferences-2.png"
+    alt="Overall channel-level preferences on mobile"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+### Preferences data structure
+
+All models are plain Dart classes, exported from `package:suprsend_flutter_sdk/suprsend_flutter_sdk.dart`.
+
+<CodeGroup>
+  ```dart Preferences Types
+  class PreferenceData {
+    final List<PreferenceSection>? sections;
+    final List<ChannelPreference>? channelPreferences;
+  }
+
+  class ChannelPreference {
+    final String channel;
+    final bool isRestricted;
+  }
+
+  class PreferenceSection {
+    final String? name;
+    final String? description;
+    final List<PreferenceCategory>? subcategories;
+  }
+
+  class PreferenceCategory {
+    final String name;
+    final String category;
+    final String? description;
+    final PreferenceOptions preference;
+    final bool isEditable;
+    final List<CategoryChannel>? channels;
+    final List<CategoryDigestSchedule>? digestScheduleOptions;
+    final List<CategoryProperty>? properties;
+  }
+
+  class CategoryChannel {
+    final String channel;
+    final PreferenceOptions preference;
+    final bool isEditable;
+  }
+
+  enum PreferenceOptions { optIn, optOut }
+
+  enum ChannelLevelPreferenceOptions { all, required }
+  ```
+
+  ```json Example
+  {
+    "sections": [
+      {
+        "name": null,
+        "subcategories": [
+          {
+            "name": "Fee reminders",
+            "category": "fee-reminders",
+            "description": "Reminders before a school fee is due.",
+            "preference": "opt_in",
+            "is_editable": false,
+            "channels": [
+              {
+                "channel": "androidpush",
+                "preference": "opt_in",
+                "is_editable": true
+              },
+              {
+                "channel": "email",
+                "preference": "opt_in",
+                "is_editable": false
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "name": "Class updates",
+        "description": "Updates from your child's teachers.",
+        "subcategories": [
+          {
+            "name": "Homework updates",
+            "category": "homework-updates",
+            "description": "New homework and upcoming due dates.",
+            "preference": "opt_in",
+            "is_editable": true,
+            "channels": [
+              {
+                "channel": "androidpush",
+                "preference": "opt_in",
+                "is_editable": true
+              },
+              {
+                "channel": "email",
+                "preference": "opt_out",
+                "is_editable": true
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "channel_preferences": [
+      {
+        "channel": "androidpush",
+        "is_restricted": false
+      },
+      {
+        "channel": "email",
+        "is_restricted": true
+      }
+    ]
+  }
+  ```
+</CodeGroup>
+
+The example shows the data as JSON from the server. The SDK maps `is_editable` to `isEditable`, `channel_preferences` to `channelPreferences`, and so on.
+
+`data.findCategory('homework-updates')` finds a category by its `category` id in any section, or returns `null`.
+
+### 1.1 Sections
+
+This contains the name, description, and subcategories. Loop through the sections list, and for every section item show the heading if there is a name and description, then loop through its subcategories list and show all subcategories under that section heading.
+
+Subcategories can exist without sections as the section is an optional field. In that case, the section's name will not be available. For sections where the name is not present, you can directly show its subcategories list without showing Heading for the section in UI.
+
+<Frame>
+  <img src="/images/docs/mobile-sections.png" alt="Sections in a mobile preference page" />
+</Frame>
+
+| Property      | Description                                               |
+| :------------ | :-------------------------------------------------------- |
+| name          | name of the section                                       |
+| description   | description of the section                                |
+| subcategories | data of all sub-categories to be shown inside the section |
+
+### 1.2 Categories
+
+This is the place where the user sets their category-level preferences. While looping through a section's subcategories list, show the name and description of every subcategory item in the UI.
+
+<Frame>
+  <img src="/images/docs/mobile-category.png" alt="Category with its preference switch" />
+</Frame>
+
+| Property              | Description                                                                                                                                       |
+| :-------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------ |
+| category              | This key is the id of the category which is used while updating the preference.                                                                   |
+| name                  | name of the category to be shown on the UI                                                                                                        |
+| description           | description of the category to be shown on the UI                                                                                                 |
+| preference            | This key indicates if the category's preference switch is on or off: `optIn` when the switch is on and `optOut` when the switch is off            |
+| isEditable            | Indicates if the preference switch button is disabled or not. If its value is false then the preference setting for that category can't be edited |
+| channels              | data of all category channels to be shown below the sub-category. Loop through it to show checkboxes under every subcategory item.                |
+| digestScheduleOptions | The digest schedules the user can choose for this category; `null` when the category has no digest. See [Digest schedules](#digest-schedules).    |
+| properties            | Custom properties for this category, one entry per property; `null` when there are none. See [Category properties](#category-properties).         |
+
+### 1.3 Category channels
+
+This contains a list of channels, channel preference status and whether it's editable or not. While looping through the subcategory list, loop through every subcategory item's channels list and show a checkbox for every channel.
+
+<Frame>
+  <img
+    src="/images/docs/mobile-category-channels.png"
+    alt="Channel checkboxes under a category"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+| Property   | Description                                                                                                                                 |
+| :--------- | :------------------------------------------------------------------------------------------------------------------------------------------ |
+| channel    | name of the channel to be shown on UI. The same key will be used as id of the channel while updating the preference.                        |
+| preference | This key indicates if the channel's preference switch is on or off: `optIn` when the switch is on and `optOut` when the switch is off       |
+| isEditable | Indicates if the preference checkbox is disabled or not. If its value is false then the preference setting for that channel can't be edited |
+
+### 2. Overall channel preferences
+
+It's a list of all channel-level preferences. Loop through the list and for each item, show the UI as given in the below image.
+
+<Frame>
+  <img
+    src="/images/docs/mobile-preferences-2.png"
+    alt="Overall channel-level preferences on mobile"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+| Property     | Description                                                                                                                                                                                                                                                                                  |
+| :----------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| channel      | name of the channel to be shown on UI. The same key will be used as id of the channel while updating the preference.                                                                                                                                                                         |
+| isRestricted | This key indicates the restriction level of channel. If restricted, notification will only be sent in the category where this channel is added as mandatory in preference category settings. **True** means Required radio button is selected. **False** means All radio button is selected. |
+
+### Digest schedules
+
+When a category has a digest, `digestScheduleOptions` lists the schedules the user can choose. The active one has `isUserSelected`; when the user hasn't chosen one, it's the one with `isDefault`.
+
+<CodeGroup>
+  ```dart Digest schedule types
+  class CategoryDigestSchedule {
+    final String id;                  // pass it to updateDigestScheduleInCategory to choose this schedule
+    final String label;
+    final DigestFrequency? frequency; // instantly, minutely, hourly, daily, weekly, monthly, weeklyMondayToFriday
+    final int? interval;              // repeat interval in frequency units; null for instantly
+    final DigestScheduleField<List<WeekDay>>? weekdays;
+    final DigestScheduleField<List<MonthDay>>? monthdays;
+    final DigestScheduleField<String>? time;
+    final DigestScheduleField<String>? dtstart;
+    final bool isDefault;
+    final bool isUserSelected;
+  }
+
+  // The field's default, the user's value (null when not set), and whether the user can change it.
+  class DigestScheduleField<T> {
+    final EditPolicy? editPolicy; // locked or editable
+    final T? defaultValue;
+    final T? value;
+  }
+
+  class MonthDay {
+    final int pos;             // 1-based position in the month; negative counts from the end
+    final List<WeekDay>? day;
+  }
+  ```
+</CodeGroup>
+
+<Note>
+  On iOS the native SDK reports only the active digest schedule, so `digestScheduleOptions` holds at most one entry there.
+</Note>
+
+### Category properties
+
+`properties` lists the custom properties configured on the category, with the user's value. Values are a `String`, a `num` or a `List<String>`.
+
+<CodeGroup>
+  ```dart Category property type
+  class CategoryProperty {
+    final String key;                    // pass it to updatePropertiesInCategory
+    final Object? value;                 // the user's value
+    final String label;
+    final EditPolicy? editPolicy;        // locked or editable
+    final bool isOptional;
+    final bool isOverridden;
+    final PropertyValueType? valueType;  // integer, string, stringChoice, listChoice, stringDynamic, listDynamic
+    final String? dynamicChoicesKey;
+    final Object? defaultValue;
+    final List<ChoiceItem>? choices;     // label and value of each choice, for the choice types
+  }
+  ```
+</CodeGroup>
+
+<Note>
+  On iOS the native SDK reports at most one property per category.
+</Note>
+
+## Integration
+
+All preference methods are on `SuprSend.user.preferences`:
+
+<CodeGroup>
+  ```dart Dart
+  final preferences = SuprSend.user.preferences;
+  ```
+</CodeGroup>
+
+Every method returns a `Future`. The responses extend [`SSResponse`](/docs/flutter-integration#api-response), so they have the usual `isSuccess`, `statusCode`, `errorType` and `errorMessage`, plus a typed `body` that is `null` when the call failed.
+
+| Response             | `body`               | Returned by                                                                                                              |
+| :------------------- | :------------------- | :----------------------------------------------------------------------------------------------------------------------- |
+| `PreferenceResponse` | `PreferenceData`     | `getPreferences`, `getOverallChannelPreferences`, the three [toggle updates](#how-the-three-toggle-updates-work)         |
+| `CategoryResponse`   | `PreferenceCategory` | `getCategory`, `updateDigestScheduleInCategory`, `updatePropertiesInCategory`                                            |
+| `CategoriesResponse` | `CategoriesData`     | `getCategories`                                                                                                          |
+
+### Get preferences data
+
+Use this method to get preferences data and create the preferences UI by following the above sections. This method should be called first before any update preference methods.
+
+<CodeGroup>
+  ```dart syntax
+  preferences.getPreferences([PreferenceArgs? args])
+  ```
+
+  ```dart example
+  final response = await preferences.getPreferences(
+    const PreferenceArgs(tenantId: 'greenfield-school', locale: 'es'),
+  );
+  if (response.isSuccess) {
+    final PreferenceData data = response.body!;
+    // render the preference page from data
+  } else {
+    print('${response.errorType}: ${response.errorMessage}');
+  }
+  ```
+</CodeGroup>
+
+| Argument (optional)  | Description                                                                                                                                                                                                                                                                                                                                                                                                         |
+| :------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `tenantId`           | Tenant identifier for loading per-tenant preferences. Defaults to the active tenant set in [identify](/docs/flutter-integration#step-2-authenticate-user) or [changeTenant](/docs/flutter-integration#change-active-tenant). Passing it explicitly overrides the active tenant for that call.                                                                                                                       |
+| `showOptOutChannels` | Whether to include channels the user has opted out of. Defaults to `true`.                                                                                                                                                                                                                                                                                                                                          |
+| `tags`               | Filter categories by tags. Used to filter preference categories based on user's roles, department or teams (see [Tags](/docs/notification-category#tags)). Pass a `String`, or a `Map<String, dynamic>` which is sent as JSON.                                                                                                                                                                                      |
+| `locale`             | Locale code (for example, `es`, `fr`, `de`, `es-AR`) to fetch preference translations in user's locale. When provided, category names and descriptions will be returned in the specified locale. If a translation is missing for the requested locale, the system automatically falls back in this order: `locale-region` (for example, `es-AR`) → `locale` (for example, `es`) → `en` (English - always available). |
+
+The arguments are saved, and later update calls reuse them. The data is kept in the native SDK too: the update methods below change it and return it.
+
+<Warning>
+  If you are passing `tenantId` in preferences (or have set it via `identify` / `changeTenant`), make sure that tenant is included in the `scope.tenant_id` key while creating the [userToken](/docs/client-authentication#enhanced-security-mode-with-signed-user-token) passed during identifying user, else an error will be thrown due to scope mismatch.
+</Warning>
+
+**Returns:** `Future<PreferenceResponse>`, whose `body` is the `PreferenceData`
+
+### Update category preference
+
+This is the category-level switch: it opts the user in or out of a whole category. Call it when the user toggles the category's switch. Show the switch as on when the category's `preference` is `optIn`, and disable it when `isEditable` is false.
+
+<CodeGroup>
+  ```dart syntax
+  preferences.updateCategoryPreference(
+    String category,
+    PreferenceOptions preference, [
+    PreferenceArgs? args,
+  ])
+  ```
+
+  ```dart example
+  // category is a PreferenceCategory from getPreferences
+  SwitchListTile(
+    title: Text(category.name),
+    value: category.preference == PreferenceOptions.optIn,
+    onChanged: category.isEditable
+        ? (on) async {
+            final response = await preferences.updateCategoryPreference(
+              category.category,
+              on ? PreferenceOptions.optIn : PreferenceOptions.optOut,
+            );
+            if (response.isSuccess) setState(() => data = response.body);
+          }
+        : null,
+  )
+  ```
+</CodeGroup>
+
+**Returns:** `Future<PreferenceResponse>` with the updated local data
+
+### Update channel preference in category
+
+Calling this method will opt-in/opt-out users from that category-level channel. When the category's channel checkbox is editable and the user clicks on the checkbox you can call this method. Opting in to a channel also opts in its category.
+
+<CodeGroup>
+  ```dart syntax
+  preferences.updateChannelPreferenceInCategory(
+    String channel,
+    PreferenceOptions preference,
+    String category, [
+    PreferenceArgs? args,
+  ])
+  ```
+
+  ```dart example
+  // Turn off email for the "Homework updates" category
+  final response = await preferences.updateChannelPreferenceInCategory(
+    'email',
+    PreferenceOptions.optOut,
+    'homework-updates',
+  );
+  ```
+</CodeGroup>
+
+**Returns:** `Future<PreferenceResponse>` with the updated local data
+
+<Frame>
+  <img
+    src="/images/docs/mobile-update-channel-preference-in-category.png"
+    alt="Updating a channel preference inside a category"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+### Update overall channel preference
+
+This method updates the channel-level preference of the user: `all` allows every notification on the channel, `required` allows only the ones in categories where the channel is mandatory.
+
+<CodeGroup>
+  ```dart syntax
+  preferences.updateOverallChannelPreference(
+    String channel,
+    ChannelLevelPreferenceOptions preference, [
+    PreferenceArgs? args,
+  ])
+  ```
+
+  ```dart example
+  final response = await preferences.updateOverallChannelPreference(
+    'email',
+    ChannelLevelPreferenceOptions.required,
+  );
+  ```
+</CodeGroup>
+
+**Returns:** `Future<PreferenceResponse>` with the updated local data
+
+<Frame>
+  <img
+    src="/images/docs/mobile-overall-update-channels.png"
+    alt="Updating the overall channel preference"
+    style={{
+      width: "100%",
+      height: "350px",
+      objectFit: "contain",
+    }}
+  />
+</Frame>
+
+### How the three toggle updates work
+
+`updateCategoryPreference`, `updateChannelPreferenceInCategory` and `updateOverallChannelPreference` are optimistic: the method changes the loaded data at once and returns it, so update the UI with the returned `body`. The request is sent about 1 second later in the background, and only the last change to the same category, or the same overall channel, is sent. The server's result arrives through the [event listeners](#event-listeners).
+
+They return a `VALIDATION_ERROR` and change nothing when:
+
+| Case                                                 | `errorMessage`                                        |
+| :--------------------------------------------------- | :---------------------------------------------------- |
+| `getPreferences` hasn't succeeded yet                | `Call getPreferences method before performing action` |
+| The category isn't in the data                       | `Category not found`                                  |
+| The category isn't editable                          | `Category preference is not editable`                 |
+| The channel isn't in the category                    | `Category's channel not found`                        |
+| The channel isn't editable                           | `Channel preference is not editable`                  |
+| The channel isn't in the overall channel preferences | `Channel data not found`                              |
+
+### Update digest schedule in category
+
+Use this method to change how often the user receives a digest for a category. Pass the `id` of one of the category's `digestScheduleOptions`, plus only the fields you want to change. Fields you leave `null` keep their current value. A field can be changed only when its `editPolicy` is `editable`.
+
+Unlike the toggle updates above, this call isn't debounced: the request is sent immediately and the method waits for the reply.
+
+- **On success,** `response.body` is the server's updated `PreferenceCategory`. The SDK also merges it into the loaded data, and `preferencesUpdated` fires with the full data.
+- **On failure,** the response carries the error and `preferencesError` fires.
+
+<CodeGroup>
+  ```dart syntax
+  preferences.updateDigestScheduleInCategory(
+    String category,
+    UpdateCategoryDigestSchedulePayload digestSchedule, [
+    PreferenceArgs? args,
+  ])
+  ```
+
+  ```dart example
+  // A parent switches their "Homework updates" digest to Monday and Friday at 18:00.
+  // schedule is the CategoryDigestSchedule they picked from the category's digestScheduleOptions.
+  final response = await preferences.updateDigestScheduleInCategory(
+    'homework-updates',
+    UpdateCategoryDigestSchedulePayload(
+      id: schedule.id,
+      time: '18:00',
+      weekdays: const [WeekDay.monday, WeekDay.friday],
+    ),
+  );
+
+  if (response.isSuccess) {
+    final PreferenceCategory? saved = response.body;
+    // show the saved schedule on the settings screen
+  } else {
+    // show response.errorMessage to the parent
+  }
+  ```
+</CodeGroup>
+
+| `UpdateCategoryDigestSchedulePayload` field | Type              | Description                                                                                                                                                                                              |
+| :------------------------------------------ | :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id` (required)                             | `String`          | The `id` of the schedule to choose, from the category's `digestScheduleOptions`.                                                                                                                         |
+| `time`                                      | `String?`         | New time of day, for example `'18:00'`.                                                                                                                                                                  |
+| `dtstart`                                   | `String?`         | New start of the schedule, in the format the schedule's `dtstart` comes in.                                                                                                                              |
+| `weekdays`                                  | `List<WeekDay>?`  | Days of the week: `WeekDay.sunday`, `monday`, `tuesday`, `wednesday`, `thursday`, `friday` or `saturday`.                                                                                                |
+| `monthdays`                                 | `List<MonthDay>?` | Days of the month, as `MonthDay(pos: ..., day: ...)`. `pos` is the 1-based position in the month (negative counts from the end). `day` is an optional list of `WeekDay` values the position applies to. |
+
+**Returns:** `Future<CategoryResponse>`, whose `body` is the `PreferenceCategory`
+
+### Update properties in category
+
+Use this method to set the user's value for custom properties on a category. Take `key`, `valueType` and `choices` from the category's `properties`. Values are a `String`, a `num` or a `List<String>`; any other value makes `UpdateCategoryPropertyPayload` throw an `ArgumentError`.
+
+Like the digest schedule call, this call is sent immediately and awaited, not debounced. It returns the server's updated `PreferenceCategory` and fires the same events.
+
+<CodeGroup>
+  ```dart syntax
+  preferences.updatePropertiesInCategory(
+    String category,
+    List<UpdateCategoryPropertyPayload> properties, [
+    PreferenceArgs? args,
+  ])
+  ```
+
+  ```dart example
+  // The same parent sets their child's grade on the "Homework updates" category
+  final response = await preferences.updatePropertiesInCategory('homework-updates', [
+    UpdateCategoryPropertyPayload(key: 'child_grade', value: 'grade-5'),
+  ]);
+  ```
+</CodeGroup>
+
+**Returns:** `Future<CategoryResponse>`, whose `body` is the `PreferenceCategory`
+
+### Event listeners
+
+The three toggle updates make their API call in the background, so the SDK provides event listeners to get the updated preference data based on the API call's status. `updateDigestScheduleInCategory` and `updatePropertiesInCategory` aren't debounced, but they fire the same events when their call finishes. Listen to these events and update the UI accordingly.
+
+<CodeGroup>
+  ```dart Dart
+  // e.g. in initState()
+  final updated = SuprSend.emitter.on(SSEmitterEvent.preferencesUpdated, (response) {
+    // update your state so that the UI shows the latest data
+    setState(() => data = response.body);
+  });
+  final failed = SuprSend.emitter.on(SSEmitterEvent.preferencesError, (response) {
+    // show an error toast to the user
+    showError(response.errorMessage);
+  });
+
+  // e.g. in dispose()
+  updated.cancel();
+  failed.cancel();
+  ```
+</CodeGroup>
+
+| Event                | Payload                                                                               |
+| :------------------- | :------------------------------------------------------------------------------------ |
+| `preferencesUpdated` | A `PreferenceResponse` whose `body` is the full, current data                         |
+| `preferencesError`   | A `PreferenceResponse` whose `errorType` and `errorMessage` say why the update failed |
+
+`on` returns a `StreamSubscription`. Listeners are not removed automatically, so cancel the subscription when the screen goes away. Events are not replayed to listeners registered later.
+
+`SuprSend.emitter.stream(event)` returns the same events as a `Stream`, for example to use with `StreamBuilder`.
+
+### Other read methods
+
+These don't change the loaded data.
+
+<CodeGroup>
+  ```dart Dart
+  // A page of categories.
+  final page = await preferences.getCategories(const CategoryArgs(limit: 20, offset: 0));
+  final List<PreferenceCategory>? categories = page.body?.results;
+
+  // One category.
+  final PreferenceCategory? category = (await preferences.getCategory('homework-updates')).body;
+
+  // Overall channel preferences only. Of the arguments, only tenantId is used.
+  final List<ChannelPreference>? channels =
+      (await preferences.getOverallChannelPreferences()).body?.channelPreferences;
+  ```
+</CodeGroup>
+
+| Method                                                 | Returns                      | Description                                                                                                                                |
+| :----------------------------------------------------- | :--------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------- |
+| `getCategories([CategoryArgs? args])`                  | `Future<CategoriesResponse>` | A page of categories. `CategoryArgs` takes the same arguments as `PreferenceArgs`, plus `limit` and `offset`. `body.meta` has the total `count`. |
+| `getCategory(String category, [PreferenceArgs? args])` | `Future<CategoryResponse>`   | One category, by its `category` id.                                                                                                        |
+| `getOverallChannelPreferences([PreferenceArgs? args])` | `Future<PreferenceResponse>` | The overall channel preferences. Of the arguments, only `tenantId` is used.                                                                |
+
+### Tenants and logout
+
+- Updates go to the tenant the preferences were loaded for, even after `changeTenant`. Call `getPreferences` again after [`changeTenant`](/docs/flutter-integration#change-active-tenant) to load and edit the new tenant's preferences.
+- Logging out with `SuprSend.reset()` clears the loaded preferences and drops any update that hasn't been sent yet.
+
+## Example
+
+For a complete preferences screen, see the example app's [preferences_screen.dart](https://github.com/suprsend/suprsend-flutter-sdk/blob/main/example/lib/screens/preferences_screen.dart).

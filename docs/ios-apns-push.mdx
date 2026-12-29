@@ -147,31 +147,43 @@ func userNotificationCenter(
     After clicking on "Finish", a folder will be created with your given product name. 
 
 ### Installing SuprSend SDK in Notification Service
+
+<Warning>
+  Use the same package manager for the extension as for your app. Mixing them can fail the build while linking, with errors like `Undefined symbol: SuprSend.SuprSendNotificationService`.
+</Warning>
+
 <Accordion title="Swift Package Manager (SPM)" defaultOpen={false}>
     In Xcode, go to File > AddPackages to add a new dependency.
 
     In that search bar, add suprsend-swift-sdk project github url `https://github.com/suprsend/suprsend-swift-sdk` and keep the default version settings and click `Add Package` button.
 
-    In second dialog box, select your Notification Service target from dropdown and click `Add Package` button.
+    In second dialog box, add the `SuprSend` product to your Notification Service target and click `Add Package` button.
 
 </Accordion>
 <Accordion title="Cocoapods" defaultOpen={false}>
-  **For SDK version `1.1.0` onwards**, add the SDK to your Podfile as a dependency to the Notification Service Extension using the GitHub source and run `pod install`:
+  Add the SDK to your Podfile as a dependency to the Notification Service Extension using the GitHub source and run `pod install`:
 
   <CodeGroup>
   ```ruby Podfile
   target '<your_notification_service_name>' do
-    pod 'SuprSendSwift', :git => 'https://github.com/suprsend/suprsend-swift-sdk.git', :tag => '2.1.1'
+    pod 'SuprSendSwift', :git => 'https://github.com/suprsend/suprsend-swift-sdk.git', :tag => '2.2.0'
   end
   ```
   </CodeGroup>
 
-  **For SDK versions till `1.0.1`**, add the SuprSendSwift SDK to your Podfile as a dependency to the Notification Service Extension like below and then run `pod install`:
+  Keep the `:git` and `:tag` options. The CocoaPods registry has only versions `1.0.0` and `2.0.0`, so a plain `pod "SuprSendSwift"` installs `2.0.0`.
+
+  CocoaPods builds the SDK for the extension with app-extension-only APIs, and the SDK uses `UIApplication.shared`, so the build fails with `'shared' is unavailable in application extensions`. Add this to your Podfile, or add the inner loop to your existing `post_install` block:
 
   <CodeGroup>
   ```ruby Podfile
-  target '<your_notification_service_name>' do
-    pod "SuprSendSwift"
+  post_install do |installer|
+    installer.pods_project.targets.each do |target|
+      next unless target.name.start_with?('SuprSendSwift')
+      target.build_configurations.each do |config|
+        config.build_settings['APPLICATION_EXTENSION_API_ONLY'] = 'NO'
+      end
+    end
   end
   ```
   </CodeGroup>
@@ -185,7 +197,7 @@ Paste the below code in NotificationService.swift file. Replace `YOUR_PUBLIC_KEY
 ```swift NotificationService.swift 
 import UIKit
 import UserNotifications
-import SuprSendSwift
+import SuprSend // CocoaPods: import SuprSendSwift
 
 class NotificationService: SuprSendNotificationService {
     override func publicKey() -> String { "YOUR_PUBLIC_KEY" }

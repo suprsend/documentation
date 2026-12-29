@@ -1,232 +1,398 @@
 ---
 title: "Manage Users"
-description: "Use the SuprSend Android SDK to create and identify users, set push tokens, attach email or SMS channels, and manage user profile properties from your app."
+description: "Update user profiles from your Android app with the SuprSend SDK: add channels like email and SMS, set properties, language and timezone, and send location."
 ---
 
-## How Suprsend identifies a user
+### Pre-Requisites
 
-SuprSend identifies users with immutable `distinct_id`. It's best to map the same identifier in your DB with `distinct_id` in SuprSend. Do not use identifiers that can be changed like email or phone number. You can view synced users by searching `distinct_id` on [Users page](https://app.suprsend.com/en/production/users).
+- Integration of [Android SDK](/docs/integrate-android-sdk)
 
-## Identify user and Set Push token
+## How SuprSend identifies a user
 
-<Steps>
-  <Step title="Create/Identify a new user" stepNumber="1">
-    You can identify a user using `ssApi.identify()` method. Androidpush token is automatically set in user's profile when this method is called. 
-    Call this method as soon as you know the identity of user, that is after login authentication. If you don't call this method, user will be identified using distinct\_id (uuid) that SDK generates internally.
+SuprSend identifies users with immutable `distinct_id`. It's best to map the same identifier in your DB with `distinct_id` in SuprSend. Do not use identifiers that can change, like email or phone number.
 
-    We internally create an event called **`$user_login`**. You can see this event on SuprSend workflows event list and you can configure a workflow on it.
+Every method on this page updates the identified user. Call [identify](/docs/integrate-android-sdk#integration) first. Before it, these methods return a validation error and send nothing.
 
-    <CodeGroup>
-      ```kotlin kotlin
-      ssApi.identify(uniqueId)
-       
-      //Sample Values
-      ssApi.identify("291XXXXX-62XX-4dXX-b2XX");
-      ssApi.identify("[support@suprsend.com](mailto:support@suprsend.com)");
-      ```
-    </CodeGroup>
+<CodeGroup>
+  ```kotlin Kotlin
+  // inside a coroutine
+  val identified = SuprSend.shared.identify("usr_8f3k2m", SuprSend.IdentifyOptions(userToken = userToken))
 
-    | Parameters       | Type                      | Description                                                                         |
-    | ---------------- | ------------------------- | ----------------------------------------------------------------------------------- |
-    | **distinct\_id** | string                    | *mandatory* Unique identifier for a user across devices or between multiple logins. |
-  </Step>
+  if (identified.isSuccess()) {
+      SuprSend.shared.user.addEmail("priya.nair@routewise-demo.com")
+  }
+  ```
 
-  <Step title="Call reset to clear user data on log out" stepNumber="2">
-    As soon as the user logs out, call `ssApi.reset()` method to clear data attributed to a user. This will generate a new random `distinct_id` and clear all super properties. This allows you to handle multiple users on a single device.
+  ```java Java
+  SuprSend.getShared().identify("usr_8f3k2m", new SuprSend.IdentifyOptions(userToken), identified -> {
+      if (identified.isSuccess()) {
+          SuprSend.getShared().getUser().addEmail("priya.nair@routewise-demo.com", response -> { });
+      }
+  });
+  ```
+</CodeGroup>
 
-    When you call this method, we internally create an event called **$user\_logout**. You can see this event on SuprSend workflows event list and you can configure a workflow on it.
+The Kotlin samples on this page use the `suspend` form, so call them from a coroutine. In Java, every method takes a trailing callback. See [Calling the SDK](/docs/integrate-android-sdk#calling-the-sdk).
 
-    <CodeGroup>
-      ```kotlin kotlin
-      ssApi.reset()
-      ```
-    </CodeGroup>
+## Update User Profile
 
-    <Warning>
-      Don't forget to call reset on user logout. If not called, user id will not reset and multiple tokens and channels will get added to the user\_id who logged in first on the device.
-    </Warning>
-  </Step>
-</Steps>
+All user methods are available on `SuprSend.shared.user` (Java: `SuprSend.getShared().getUser()`).
 
-  ## Set Communication Channels
-    You can send communication channel details of a user to the SuprSend SDK. We will store the channel details in the user profile. This will allow us to send communications to a user on the channels available for that user whenever there is any communication trigger.
+**Returns:** `ApiResponse` for every method below. See [Response Structure](/docs/integrate-android-sdk#response-structure).
 
-    <AccordionGroup>
-      <Accordion title="Add User Channels" defaultOpen={false}>
-        You can add SMS, Email and Whatsapp channel information by using below methods. You can call this on signup, or whenever a user provides the above channel information.
+### Update User channels
 
-        <CodeGroup>
-          ```kotlin kotlin
-          ssApi.getUser().setEmail("[support@suprsend.com](mailto:support@suprsend.com)")  // To add Email
+Set user channel related information using following methods. Its recommended to use SuprSend's Backend SDK's to set user channels instead of Client SDK's.
 
-          ssApi.getUser().setSms("91XXXXXXXXXX")  // To add SMS
+<CodeGroup>
+  ```kotlin syntax
+  val user = SuprSend.shared.user
 
-          ssApi.getUser().setWhatsApp("+91XXXXXXXXXX") // To add Whatsapp
-          ```
-        </CodeGroup>
+  user.addEmail(email: String)
+  user.removeEmail(email: String)
 
-        Android Push will automatically be set at the time of user login. All you have to do is to integrate the push notification service in your application
+  // mobile should be as per E.164 standard: https://www.twilio.com/docs/glossary/what-e164
+  user.addSms(mobile: String)
+  user.removeSms(mobile: String)
 
-        [Android Push Integration guide](/docs/firebase-fcm-androidpush)
+  // mobile should be as per E.164 standard
+  user.addWhatsapp(mobile: String)
+  user.removeWhatsapp(mobile: String)
 
-        <Warning>
-          Make sure you are sending the country code when you are calling communication methods for SMS and Whatsapp.
-        </Warning>
-      </Accordion>
+  // slack and ms teams take the channel details as a JSONObject
+  user.addSlack(properties: JSONObject)
+  user.removeSlack(properties: JSONObject)
 
-      <Accordion title="Remove User Channels" defaultOpen={false}>
-        You can remove SMS, Email and Whatsapp channel information by using below methods. You can call this when a user updates his channel information. You need not call this when a user unsubscribes from a particular channel notification, as that will be handled in user preferences.
+  user.addMSTeams(properties: JSONObject)
+  user.removeMSTeams(properties: JSONObject)
 
-        <CodeGroup>
-          ```kotlin kotlin
-          ssApi.getUser().unSetEmail("[support@suprsend.com](mailto:support@suprsend.com)");  // To remove Email
+  // FCM device token
+  user.addFcmPush(token: String)
+  user.removeFcmPush(token: String)
+  ```
 
-          ssApi.getUser().unSetSms("91XXXXXXXXXX") // To remove SMS
+  ```kotlin Kotlin
+  val user = SuprSend.shared.user
 
-          ssApi.getUser().unSetWhatsApp("91XXXXXXXXXX") // To remove Whatsapp
-          ```
-        </CodeGroup>
-      </Accordion>
-    </AccordionGroup>
-  
-  
+  user.addEmail("priya.nair@routewise-demo.com")
+  user.addSms("+14155550142")
+  user.addWhatsapp("+14155550142")
 
-   ## Set User Properties
+  // when the user changes their email
+  user.removeEmail("priya.nair@routewise-demo.com")
+  ```
 
-    You can use SuprSend SDK to set advanced user properties, which will help in creating a user profile. You can use these properties to create user cohorts on SuprSend's platform with future releases.
+  ```java Java
+  User user = SuprSend.getShared().getUser();
 
-    <AccordionGroup>
-      <Accordion title="Set" defaultOpen={false}>
-        Set is used to set the custom user property or properties. The given name and value will be assigned to the user, overwriting an existing property with the same name if present. It can take key as first param, value as second param for setting single user property or object for setting multiple user properties.
+  user.addEmail("priya.nair@routewise-demo.com", response -> { });
+  user.addSms("+14155550142", response -> { });
+  user.addWhatsapp("+14155550142", response -> { });
 
-        <CodeGroup>
-          ```kotlin kotlin
-          ssApi.getUser().set(key: String, value: Any) // for single property
-          ssApi.getUser().set(properties: JSONObject) // for multiple properties
-            
-          //Example for setting single property
-          ssApi.getUser().set("prime_member_group","super")
-          ssApi.getUser().set("purchased_product",true)
-          ssApi.getUser().set("purchased_value", 2599.50)
-            
-          //Example for setting multiple properties
-          ssApi.getUser().set(JSONObject().apply {
-              put("prime_member_group", "super")
-              put("purchased_product", true)
-              put("purchased_value", 2599.50)
-          	})
-          ```
-        </CodeGroup>
+  // when the user changes their email
+  user.removeEmail("priya.nair@routewise-demo.com", response -> { });
+  ```
+</CodeGroup>
 
-        | Parameters     | Type   | Description                                                                                        |
-        | -------------- | ------ | -------------------------------------------------------------------------------------------------- |
-        | **key**        | string | *Mandatory* This is property key that will be attached to user. Should not start with `$` or `ss_` |
-        | **value**      | any    | *Optional* This will be value that will be attached to key property.                               |
-        | **JSONObject** | object | *Optional* This is used in case of setting multiple user properties.                               |
+The SDK checks the value before it sends the request:
 
-        <Warning>
-          When you create a key, please ensure that the Key Name does not start with **`$`** or **`ss_`**, as we have reserved these symbols for our internal events and property names.
-        </Warning>
-      </Accordion>
+- The email methods return a validation error for an invalid email.
+- The SMS and WhatsApp methods return a validation error if the mobile number isn't in E.164 format, for example `+14155550142`.
 
-      <Accordion title="Set Once" defaultOpen={false}>
-        Works just like `ssApi.getUser().set`, except it will not overwrite existing property values. This is useful for properties like *First login date.*
+<Note>
+  You don't need to call `addFcmPush` for this device. The SDK registers the device's FCM token itself. See [Mobile Push Setup](/docs/android-firebase-fcm-push-integration).
+</Note>
 
-        <CodeGroup>
-          ```kotlin kotlin
-          ssApi.getUser().setOnce(key: String, value: Any) // for single property
-          ssApi.getUser().setOnce(properties: JSONObject)  // for multiple properties
+### Update User properties
 
-          //Sample for single property
-          ssApi.getUser().setOnce("first_login_at", "01-12-2021")
+This is the list of available user update methods:
 
-          //Sample for multiple properties
-          ssApi.getUser().setOnce(JSONObject().apply {
-              put("first_login_at", "01-12-2021")
-              put("first_ordered_amount", "10000")
-              put("first_ordered_product_name", "Car")
-          })
-          ```
-        </CodeGroup>
-      </Accordion>
+<Accordion title='Set Timezone'>
 
-      <Accordion title="Increment" defaultOpen={false}>
-        Add the given amount to an existing property on the user. If the user does not already have the associated property, the amount will be added to zero. To reduce a property, provide a negative number for the value.
+This method will set users timezone. Timezone value should be in [IANA timezone format](https://timeapi.io/documentation/iana-timezones).
 
-        <CodeGroup>
-          ```kotlin kotlin
-          ssApi.getUser().increment(key: String, value: Number) // for single property
-          ssApi.getUser().increment(properties: Map<String, Number>) // for multiple properties
-            
-          //Sample for single property  
-          ssApi.getUser().increment("login_count", 1)
-          ssApi.getUser().increment("amount", 45)
-          ssApi.getUser().increment("total", 1.5)
-            
-          //Sample for multiple properties
-          ssApi.getUser().increment(
-              mapOf(
-                  "login_count" to 1,
-                  "amount" to 45,
-                  "total" to 1.5
-              )
-          )
-          ```
-        </CodeGroup>
-      </Accordion>
+<CodeGroup>
+  ```kotlin syntax
+  user.setTimezone(timezone: String)
+  ```
 
-      <Accordion title="Append" defaultOpen={false}>
-        This method will append a value to the list for a given property.
+  ```kotlin Kotlin
+  SuprSend.shared.user.setTimezone("Europe/Amsterdam")
+  ```
 
-        <CodeGroup>
-          ```kotlin kotlin
-          ssApi.getUser().append(key: String, value: Any) // for single property
-          ssApi.getUser().append(properties: JSONObject) // for multiple properties
-            
-          //Sample for single property 
-          ssApi.getUser().append("choices", "ABC")
-            
+  ```java Java
+  SuprSend.getShared().getUser().setTimezone("Europe/Amsterdam", response -> { });
+  ```
+</CodeGroup>
+</Accordion>
 
-          //Sample for multiple properties
-          ssApi.getUser().append(JSONObject().apply {
-              put("choices", "ABC")
-              put("first_ordered_at","01-12-2021")
-              put("first_ordered_amount", 4500.00)
-          })
-          ```
-        </CodeGroup>
-      </Accordion>
+<Accordion title='Set Language'>
 
-      <Accordion title="Remove" defaultOpen={false}>
-        This method will remove a value from the list for a given property.
+This method will set users preferred language. Language value should be in [ISO 639-1 Alpha-2 format](https://gist.github.com/jrnk/8eb57b065ea0b098d571).
 
-        <CodeGroup>
-          ```kotlin kotlin
-          ssApi.getUser().remove(key: String, value: Any)
-            
-          //Sample
-          ssApi.getUser().remove("choices", "ABC")
-          ```
-        </CodeGroup>
-      </Accordion>
+<CodeGroup>
+  ```kotlin syntax
+  user.setPreferredLanguage(language: String)
+  ```
 
-      <Accordion title="Unset" defaultOpen={false}>
-        This will remove a property permanently from user properties.
+  ```kotlin Kotlin
+  SuprSend.shared.user.setPreferredLanguage("nl")
+  ```
 
-        <CodeGroup>
-          ```kotlin kotlin
-          ssApi.getUser().unSet(key: String) // for single property
-          ssApi.getUser().unSet(keys: List<String>) // for multiple properties
+  ```java Java
+  SuprSend.getShared().getUser().setPreferredLanguage("nl", response -> { });
+  ```
+</CodeGroup>
+</Accordion>
 
-          //Sample for single property
-          ssApi.getUser().unSet("prime_member_group")
+<Accordion title='Set'>
 
-          //Sample for multiple properties
-          ssApi.getUser().unSet(listOf("prime_member_group","purchased_product","purchased_value"))
-          ```
-        </CodeGroup>
-      </Accordion>
-    </AccordionGroup>
+Set is used to set the custom user property or properties. If the property is already present, its value will be replaced.
 
+<CodeGroup>
+  ```kotlin syntax
+  user.set(key: String, value: Any)
+  user.set(properties: JSONObject)
+  ```
 
-***
+  ```kotlin Kotlin
+  val user = SuprSend.shared.user
+
+  user.set("role", "dispatcher")
+  user.set(JSONObject().put("role", "dispatcher").put("depot", "Rotterdam"))
+  ```
+
+  ```java Java
+  User user = SuprSend.getShared().getUser();
+
+  user.set("role", "dispatcher", response -> { });
+
+  Map<String, Object> properties = new HashMap<>();
+  properties.put("role", "dispatcher");
+  properties.put("depot", "Rotterdam");
+  user.set(new JSONObject(properties), response -> { });
+  ```
+</CodeGroup>
+</Accordion>
+
+<Accordion title='Unset'>
+
+This method will remove user property. Keys starting with `$` or `ss_` are ignored, so to remove a channel use the remove channel methods above (for example, `removeEmail`).
+
+<CodeGroup>
+  ```kotlin syntax
+  user.unset(key: String)
+  user.unset(keys: List<String>)
+  ```
+
+  ```kotlin Kotlin
+  val user = SuprSend.shared.user
+
+  user.unset("depot")
+  user.unset(listOf("depot", "role"))
+  ```
+
+  ```java Java
+  User user = SuprSend.getShared().getUser();
+
+  user.unset("depot", response -> { });
+  user.unset(Arrays.asList("depot", "role"), response -> { });
+  ```
+</CodeGroup>
+</Accordion>
+
+<Accordion title='Append'>
+
+This method will add a value to the list for a given property.
+
+<CodeGroup>
+  ```kotlin syntax
+  user.append(key: String, value: Any)
+  user.append(properties: JSONObject)
+  ```
+
+  ```kotlin Kotlin
+  val user = SuprSend.shared.user
+
+  user.append("lanes", "Rotterdam-Hamburg")
+  user.append(JSONObject().put("lanes", "Rotterdam-Hamburg").put("carriers", "Nordline"))
+  ```
+
+  ```java Java
+  User user = SuprSend.getShared().getUser();
+
+  user.append("lanes", "Rotterdam-Hamburg", response -> { });
+
+  Map<String, Object> properties = new HashMap<>();
+  properties.put("lanes", "Rotterdam-Hamburg");
+  properties.put("carriers", "Nordline");
+  user.append(new JSONObject(properties), response -> { });
+  ```
+</CodeGroup>
+</Accordion>
+
+<Accordion title='Remove'>
+
+This method will remove a value from the list for a given property.
+
+<CodeGroup>
+  ```kotlin syntax
+  user.remove(key: String, value: Any)
+  user.remove(properties: JSONObject)
+  ```
+
+  ```kotlin Kotlin
+  val user = SuprSend.shared.user
+
+  user.remove("lanes", "Rotterdam-Hamburg")
+  user.remove(JSONObject().put("lanes", "Rotterdam-Hamburg").put("carriers", "Nordline"))
+  ```
+
+  ```java Java
+  User user = SuprSend.getShared().getUser();
+
+  user.remove("lanes", "Rotterdam-Hamburg", response -> { });
+
+  Map<String, Object> properties = new HashMap<>();
+  properties.put("lanes", "Rotterdam-Hamburg");
+  properties.put("carriers", "Nordline");
+  user.remove(new JSONObject(properties), response -> { });
+  ```
+</CodeGroup>
+</Accordion>
+
+<Accordion title='SetOnce'>
+
+This method is similar to set method but values once set cannot be updated.
+
+<CodeGroup>
+  ```kotlin syntax
+  user.setOnce(key: String, value: Any)
+  user.setOnce(properties: JSONObject)
+  ```
+
+  ```kotlin Kotlin
+  val user = SuprSend.shared.user
+
+  user.setOnce("first_quote_at", "2026-12-01")
+  user.setOnce(JSONObject().put("first_quote_at", "2026-12-01").put("signup_source", "android"))
+  ```
+
+  ```java Java
+  User user = SuprSend.getShared().getUser();
+
+  user.setOnce("first_quote_at", "2026-12-01", response -> { });
+
+  Map<String, Object> properties = new HashMap<>();
+  properties.put("first_quote_at", "2026-12-01");
+  properties.put("signup_source", "android");
+  user.setOnce(new JSONObject(properties), response -> { });
+  ```
+</CodeGroup>
+</Accordion>
+
+<Accordion title='Increment'>
+
+Add the given amount to an existing user property. If the user does not already have the associated property, the amount will be added to zero. To reduce a property, provide a negative number as the value.
+
+<CodeGroup>
+  ```kotlin syntax
+  user.increment(key: String, value: Number)
+  user.increment(properties: Map<String, Number>)
+  ```
+
+  ```kotlin Kotlin
+  val user = SuprSend.shared.user
+
+  user.increment("quotes_requested", 1)
+  user.increment(mapOf("quotes_requested" to 1, "login_count" to 1))
+  ```
+
+  ```java Java
+  User user = SuprSend.getShared().getUser();
+
+  user.increment("quotes_requested", 1, response -> { });
+
+  Map<String, Number> counts = new HashMap<>();
+  counts.put("quotes_requested", 1);
+  counts.put("login_count", 1);
+  user.increment(counts, response -> { });
+  ```
+</CodeGroup>
+</Accordion>
+
+<Note>
+  - Keys starting with `ss_` or `$` are reserved and will be ignored. If no key is left, the method returns a validation error and sends nothing.
+  - With the `key, value` forms, a list, set, map or array value is sent as a JSON array or object, for example `set("lanes", listOf("Rotterdam-Hamburg", "Antwerp-Lyon"))`. In a `JSONObject` you build yourself, use `JSONArray` and `JSONObject` for lists and maps.
+</Note>
+
+## Location
+
+When [geofencing](/docs/geofence) is enabled, use `setLocation` to send the user's location to SuprSend for server-side geofence detection. The location is recorded against the active tenant set in `identify` or [changeTenant](/docs/integrate-android-sdk#change-active-tenant), or against the `default` tenant if none is set. This method is available from SDK version `3.1.0`.
+
+The SDK does not read the device location or ask for location permission. Get the location in your app and pass it to this method.
+
+<CodeGroup>
+  ```kotlin syntax
+  user.setLocation(location: UserLocation)
+
+  UserLocation(
+      lat: Double,
+      lng: Double,
+      accuracyMeters: Double,
+      recordedAt: Long? = null,
+      permission: LocationPermission? = null,
+      precision: String? = null
+  )
+  ```
+
+  ```kotlin Kotlin
+  // location is an android.location.Location from your location provider
+  val response = SuprSend.shared.user.setLocation(
+      UserLocation(
+          lat = location.latitude,
+          lng = location.longitude,
+          accuracyMeters = location.accuracy.toDouble(),
+          recordedAt = location.time,
+          permission = LocationPermission.WHILE_USING,
+          precision = "fine"
+      )
+  )
+  ```
+
+  ```java Java
+  // location is an android.location.Location from your location provider
+  SuprSend.getShared().getUser().setLocation(
+          new UserLocation(
+                  location.getLatitude(),
+                  location.getLongitude(),
+                  location.getAccuracy(),
+                  location.getTime(),
+                  LocationPermission.WHILE_USING,
+                  "fine"),
+          response -> { });
+  ```
+</CodeGroup>
+
+| Properties       | Description                                                                                                                                                                                            |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| lat\*            | Latitude, between -90 and 90.                                                                                                                                                                          |
+| lng\*            | Longitude, between -180 and 180.                                                                                                                                                                       |
+| accuracyMeters\* | Accuracy radius in meters, must be 0 or more. SuprSend accepts but drops locations with accuracy above 500 meters.                                                                                     |
+| recordedAt       | Time the location was captured, in milliseconds since the epoch (same as `Location.time`). Defaults to the time of the call.                                                                           |
+| permission       | Location permission state: `ALWAYS`, `WHILE_USING`, `GRANTED`, `DENIED`, `RESTRICTED`, `PROMPT` or `UNKNOWN`. Left out of the request when not passed.                                                 |
+| precision        | The location precision the user granted: `fine` when `ACCESS_FINE_LOCATION` is granted, `coarse` when only `ACCESS_COARSE_LOCATION` is. Sent as passed. Left out of the request when not passed.       |
+
+For `permission`, pass `ALWAYS` when background location is granted, and `WHILE_USING` when only foreground location is granted. Prefer these two over `GRANTED`.
+
+In Java, you can leave out trailing optional values of the `UserLocation` constructor. Pass `null` to skip one in the middle.
+
+If `lat`, `lng` or `accuracyMeters` is out of range, the method returns a validation error and sends nothing. The location isn't queued when the device is offline. The call returns the error, and your app can send the location again later.
+
+<Warning>
+If you are using a userToken, make sure the active tenant is included in the `scope.tenant_id` key while creating [userToken](/docs/client-authentication), else an error will be thrown due to scope mismatch.
+</Warning>
+
+**Returns:** `ApiResponse`
+
+See [Geofences](/docs/geofence) for the full flow: creating geofences, building workflows, and understanding the events.
