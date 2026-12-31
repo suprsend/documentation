@@ -6,7 +6,7 @@ description: "Customise the SuprSend React in-app inbox feed with theming, tenan
 ## Customising tenant
 `tenantId` defaults to the active tenant set in [SuprSendProvider](/docs/react-sdk#suprsendprovider), else the `default` tenant. Passing it here pins the feed instance to that tenant — it takes priority over the active tenant and the feed ignores later tenant changes. Without it, the feed re-initializes automatically whenever the active tenant changes.
 
-If you are passing `tenantId` in feed, make sure it matches `scope.tenant_id` passed while creating [userToken](/docs/client-authentication#2-creating-signed-user-jwt-token) else error will be thrown due to scope mismatching.
+If you are passing `tenantId` in feed, make sure it matches `scope.tenant_id` passed while creating [userToken](/docs/client-authentication#enhanced-security-mode-with-signed-user-token) else error will be thrown due to scope mismatching.
 
 <CodeGroup>
   ```javascript Inbox
@@ -20,7 +20,7 @@ If you are passing `tenantId` in feed, make sure it matches `scope.tenant_id` pa
   ```
 </CodeGroup>
 
-If you are passing `tenant_id` in feed, make sure to pass scope key while creating [userToken](https://docs.suprsend.com/docs/client-authentication#2-creating-signed-user-jwt-token) else 403 error will be thrown due to scope mismatching.
+If you are passing `tenantId` in feed, make sure to pass scope key while creating [userToken](https://docs.suprsend.com/docs/client-authentication#2-creating-signed-user-jwt-token) else 401 error will be thrown due to scope mismatching.
 
 ## Adding tabs
 
@@ -146,31 +146,54 @@ This element shows the number of unseen notifications on Bell. You can customise
 
 <CodeGroup>
   ```javascript Inbox
-  <Inbox badgeComponent={(count: number) => <p>{count}</p>} />
+  <Inbox badgeComponent={({ count }: { count: number }) => <p>{count}</p>} />
   ```
 </CodeGroup>
 
 ## Custom header component
 
-You can customize the header in two ways:
+You can customize the header in three ways:
 
 1. **Replace the right side component**: You can add custom component on right side of Header, this will replace `Mark all as read` text and add any JSX you pass as component in that place. You can even add custom icons like setting or preferences in that JSX and navigate user to that pages.
 
 2. **Style the header text**: You can change the font style, color, and other CSS properties of the header text using the `header` theme property. See [Customising CSS styles](#customising-css-styles) section below for details.
 
+3. **Add an Archive all action**: From `@suprsend/react` 1.6.0, `headerRightComponent` also gets `archiveAll`, which archives all of the user's notifications in the current tenant, across all tabs. It archives right away, with no confirmation, and archiving can't be reversed from the Inbox, so add your own confirmation step (see the example below). To keep the built-in button and its confirmation banner instead, don't pass `headerRightComponent` and use [`showArchiveAll`](/docs/react-in-app-feed).
+
 <CodeGroup>
   ```javascript Inbox
   <Inbox
-    headerRightComponent={({ markAllRead: ()=>void, closeInboxPopover: ()=>void }) => <p onClick={markAllRead}>Custom Mark All as Read</p>} 
+    headerRightComponent={({ markAllRead: ()=>void, archiveAll: ()=>void, closeInboxPopover: ()=>void }) => <p onClick={markAllRead}>Custom Mark All as Read</p>} 
   />
   ```
 
   ```
   <NotificationFeed
-    headerRightComponent={({ markAllRead: ()=>void, closeInboxPopover: ()=>void }) => <p onClick={markAllRead}>Custom Mark All as Read</p>} 
+    headerRightComponent={({ markAllRead: ()=>void, archiveAll: ()=>void, closeInboxPopover: ()=>void }) => <p onClick={markAllRead}>Custom Mark All as Read</p>} 
   />
   ```
 </CodeGroup>
+
+Example with **Archive all** and a confirmation step:
+
+```jsx
+<Inbox
+  headerRightComponent={({ markAllRead, archiveAll }) => (
+    <div style={{ display: 'flex', gap: 12 }}>
+      <button onClick={markAllRead}>Mark all as read</button>
+      <button
+        onClick={() => {
+          if (window.confirm("Archive all notifications? This can't be reversed.")) {
+            archiveAll();
+          }
+        }}
+      >
+        Archive all
+      </button>
+    </div>
+  )}
+/>
+```
 
 ## Custom notification card component
 
@@ -179,8 +202,8 @@ You can customise either css styles of existing notification card component or r
 <CodeGroup>
   ```javascript Inbox
   <Inbox
-    notificationComponent={(config: CustomNotificationCardProps) => (
-      <p onClick={() => config.markAsRead(config.notificationData.n_id)}>
+    notificationComponent={(config: CustomNotificationCard) => (
+      <p onClick={() => config.markAsRead()}>
         My Notification card
       </p>
     )}
@@ -189,8 +212,8 @@ You can customise either css styles of existing notification card component or r
 
   ```
   <NotificationFeed
-    notificationComponent={(config: CustomNotificationCardProps) => (
-      <p onClick={() => config.markAsRead(config.notificationData.n_id)}>
+    notificationComponent={(config: CustomNotificationCard) => (
+      <p onClick={() => config.markAsRead()}>
         My Notification card
       </p>
     )}
@@ -198,7 +221,7 @@ You can customise either css styles of existing notification card component or r
   ```
 
   ```
-  interface CustomNotificationCardProps {
+  interface CustomNotificationCard {
     notificationData: IRemoteNotification;
     markAsRead: (e?: Event) => Promise<ApiResponse> | undefined;
     markAsUnread: (e?: Event) => Promise<ApiResponse> | undefined;
@@ -215,8 +238,8 @@ We support markdown language in body field in inbox template. So while designing
 <CodeGroup>
   ```javascript Inbox
   <Inbox
-    notificationComponent={(config: CustomNotificationCardProps) => (
-      <div onClick={() => config.markAsRead(config.notificationData.n_id)}>
+    notificationComponent={(config: CustomNotificationCard) => (
+      <div onClick={() => config.markAsRead()}>
         <p>My Notification card</p>
         <BodyMarkdown body={config.notificationData.message.text} />
       </div>
@@ -304,12 +327,22 @@ If you don't want to replace existing components, you have an option to change s
     notification?: INotificationCardTheme;
     connectionDot?: IConnectionDotThemeProps; // Only rendered when reachability is enabled
     connectionBanner?: IConnectionBannerTheme; // Only rendered when reachability is enabled
+    archiveAllConfirm?: IArchiveAllConfirmTheme; // Only rendered when showArchiveAll is true
   }
 
   interface IHeaderTheme {
     container?: React.CSSProperties;
     headerText?: React.CSSProperties; // Use this to customize the header title font style, color, size, etc.
     markAllReadText?: React.CSSProperties; // Use this to customize the "Mark all as read" text font style, color, size, etc.
+    archiveAllText?: React.CSSProperties; // "Archive all" button in the header
+  }
+
+  interface IArchiveAllConfirmTheme {
+    container?: React.CSSProperties; // Banner below the header
+    icon?: IconThemeProps; // Archive icon, shown while confirming
+    text?: React.CSSProperties; // Confirmation and "Archiving in progress" text
+    cancelText?: React.CSSProperties; // "Cancel" action
+    confirmText?: React.CSSProperties; // "Archive all" action in the banner
   }
 
   interface IConnectionDotThemeProps {
@@ -338,11 +371,17 @@ If you don't want to replace existing components, you have an option to change s
   }
 
   interface TabsThemeProps {
-    color?: string;
-    unselectedColor?: string;
-    bottomColor?: string;
-    badgeColor?: string;
-    badgeText?: string;
+    color?: string; // Active tab indicator and text color
+    unselectedColor?: string; // Inactive tab text color
+    bottomColor?: string; // Bottom border color of the active tab
+    badgeColor?: string; // Unread count badge background
+    badgeText?: string; // Unread count badge text color
+    container?: React.CSSProperties; // Tabs wrapper (e.g. gap, padding)
+    tab?: React.CSSProperties; // Each tab container (e.g. padding, margin)
+    selectedTab?: React.CSSProperties; // Active tab overrides
+    text?: React.CSSProperties; // Tab label text (e.g. fontFamily, fontSize)
+    selectedText?: React.CSSProperties; // Active tab label overrides
+    badge?: React.CSSProperties; // Unread count badge (e.g. borderRadius, fontSize)
   }
 
   interface INotificationsContainerTheme {
@@ -437,6 +476,7 @@ If you don't want to replace existing components, you have an option to change s
       },
       headerText: { color: darkColors.primaryText },
       markAllReadText: { color: darkColors.primary },
+      archiveAllText: { color: darkColors.primary },
     },
     tabs: {
       color: darkColors.primaryText,
@@ -477,6 +517,13 @@ If you don't want to replace existing components, you have an option to change s
         spinnerTrackColor: 'rgba(148, 163, 184, 0.35)',
         text: { color: '#CBD5E1' },
       },
+    },
+    archiveAllConfirm: {
+      container: { backgroundColor: 'rgba(148, 163, 184, 0.14)' },
+      icon: { color: '#CBD5E1' },
+      text: { color: '#CBD5E1' },
+      cancelText: { color: '#CBD5E1' },
+      confirmText: { color: darkColors.primary },
     },
     notificationsContainer: {
       container: {
@@ -581,6 +628,40 @@ To style them with plain CSS instead, target these class names:
 | `ss-feed-connection-banner-refresh-action` | **Refresh the page** action                 |
 | `ss-feed-connection-banner-action`         | **Report an issue** action                  |
 | `ss-feed-connection-banner-report-result`  | "Issue reported" or rate-limit message      |
+
+## Archive all button and banner
+
+Use `header.archiveAllText` to style the **Archive all** button, and `archiveAllConfirm` to style the banner that asks the user to confirm. Both show only when you pass [`showArchiveAll`](/docs/react-in-app-feed) on `Inbox` or `NotificationFeed`.
+
+<Frame caption="Archive all asks the user to confirm before archiving">
+  <img src="/images/docs/inbox-archive-all-confirm.png" alt="Inbox header with Archive all and Mark all as read, and a confirmation banner below it: Are you sure you want to archive all notifications? This can't be reversed. with Cancel and Archive all links" />
+</Frame>
+
+```jsx
+<Inbox
+  showArchiveAll
+  theme={{
+    header: { archiveAllText: { color: '#6D28D9' } },
+    archiveAllConfirm: {
+      container: { backgroundColor: '#F3E8FF' },
+      text: { color: '#4C1D95' },
+      confirmText: { color: '#6D28D9', fontWeight: 600 },
+    },
+  }}
+/>
+```
+
+To style them with plain CSS instead, target these class names:
+
+| Class name                              | Element                                         |
+| --------------------------------------- | ----------------------------------------------- |
+| `ss-feed-header-actions`                | Wrapper around **Archive all** and **Mark all as read** |
+| `ss-feed-archive-all-button`            | **Archive all** button in the header            |
+| `ss-feed-archive-all-confirm`           | Banner                                          |
+| `ss-feed-archive-all-confirm-text`      | Banner message                                  |
+| `ss-feed-archive-all-confirm-actions`   | Row of banner actions                           |
+| `ss-feed-archive-all-confirm-cancel`    | **Cancel** action                               |
+| `ss-feed-archive-all-confirm-action`    | **Archive all** action in the banner            |
 
 ## Frequently Asked Questions
 

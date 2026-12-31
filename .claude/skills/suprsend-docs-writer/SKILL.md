@@ -78,9 +78,12 @@ Propose the fan-out before writing.
 
 ### Step 1.5 — Research how others explain it (new features and changelogs)
 
-Search how competitors (Knock, Courier, Novu, MagicBell, Braze, Customer.io, OneSignal)
-and pattern-owners (Stripe for reference, Linear/Resend for changelogs) explain the
-same thing. Take away: gaps they have that we don't, words migrating users will search
+Do this for every new feature, **before** the brief is planned and before you outline the
+page or the changelog entry. Search how competitors (Knock, Courier, Novu, MagicBell,
+Braze, Customer.io, OneSignal, and for campaign or broadcast features MoEngage, CleverTap,
+Blueshift, Airship) and pattern-owners (Stripe for reference, Linear/Resend for changelogs)
+explain the same thing. Note what they call it, how they frame the benefit, which
+trade-off they state, and what we do that they don't (that's the changelog's hook). Take away: gaps they have that we don't, words migrating users will search
 for, and questions they had to answer that we should answer too. Never copy wording.
 Never name competitors in published docs. Research shapes framing. It is never a source
 for facts about SuprSend.
@@ -142,6 +145,18 @@ Most doc work is updates. This is where overwriting happens, so be strict.
 - **Change only what the source says changed.** Add the new param row, fix the wrong
   default, add the new section. Leave the rest word for word: headings (other pages link
   to their anchors), examples, screenshots, custom components, frontmatter.
+- **Fit the addition into the page's existing structure.** A new prop, method, option or
+  string takes the same form as its siblings: a line in the TypeDef or code block, the
+  next item in an existing list, a row in an existing table. Add a heading only if the
+  siblings have headings (then convert them too). When one feature touches several
+  pages, its full behaviour (steps, screenshot, styling) lives on one page; every other
+  page gets the TypeDef line plus at most a short `<Note>` that links there. Don't add a
+  table or subsection that restates an interface the page already shows, like a
+  key-to-default table under `ITranslations`. (#348: the owner turned four new
+  "Archive all" sections into one short Note, a third item in an existing list and the
+  TypeDef lines, and deleted the translation-string tables, including an older one;
+  #350: a new field got a heading its siblings didn't have; #271: a clarification became
+  one sentence in the existing Note.)
 - **Don't tidy up unrelated text in the same edit.** If you spot other problems, list
   them as suggestions under "Also noticed". Don't fix them silently.
 - **Never delete content unless a source says it is wrong or removed.** List every
@@ -224,7 +239,8 @@ straight to their case:
 
 Each example uses a real persona scenario (see below), is complete (no `...` in required
 positions), and has been checked: run on staging, or validated against the JSON schema.
-If you can't check an example, mark it ` norun` and say why in Gaps. Use `<CodeGroup>` for
+If you can't check an example, mark it as "Samples that can't run" (below) says and
+explain why in Gaps. Use `<CodeGroup>` for
 the same example in cURL / Node / Python, and `<Tabs>` or accordions to keep a long list
 of variants scannable.
 
@@ -240,6 +256,12 @@ hurry.
   main thing.
 - **Short sentences**, around 20 words or fewer. One idea per sentence. Paragraphs of
   2–3 sentences.
+- **Precise words.** A user has a *channel* (email, phone number, push token), not an
+  "address". Tie durations to their condition ("on a large list, this can take 5 to 30
+  minutes"), or they read as always true. State a benefit concretely ("sending starts at
+  the scheduled time", not "goes out exactly on time").
+- **Say it once.** Don't repeat a sentence or a fact in two sections of the same page;
+  keep it where the reader needs it and link if needed.
 - **Plain words.** use (not utilize/leverage), help (not facilitate), so/to (not in order
   to), start (not initiate), set up (not provision), about (not approximately).
 - **No filler:** simply, just, easily, seamlessly, powerful, robust, in today's world,
@@ -287,11 +309,23 @@ values. In the pipeline, use the brief's `use_case`.
 - **Realistic values that match the persona:** `usr_8f3k2m`, `priya.nair@routewise-demo.com`,
   `freightco-eu`, `₹12,500` or `$1,240.00`.
 - **Never name real customers.**
+- **On concept and guide pages, keep the prose generic** ("say you schedule a pre-market
+  brief for 9:00 AM…"). The persona supplies the scenario and payload values; don't name
+  the fictional company in the prose.
 - **Runnable code:** imports, client setup, real-looking values. Credentials are always
   the house placeholders: SDK samples `"_workspace_key_"`, `"_workspace_secret_"`; REST samples `Bearer __YOUR_API_KEY__`; management API `ServiceToken <SERVICE_TOKEN>`. In the pipeline,
   IDs that must already exist (user, workflow slug, tenant) use the staging fixtures in
   `.docs-agent/config.yml → reviewer.staging` so the tester can run them. Persona values
-  go in the payload. Mark snippets that can't run with ` norun` in the fence info string.
+  go in the payload.
+- **Samples that can't run:** Mintlify shows any word after the fence language as the
+  code block's title, so ```` ```bash norun ```` shows a "norun" label on the page (#345).
+  - Shell commands that can't run (CLI commands that need a login, a second workspace,
+    and so on): use ```` ```shellscript ````. It's highlighted like bash, and the snippet
+    runner doesn't run it.
+  - ```` ```json ```` blocks are never run, so never add `norun` to them.
+  - JS/TS/Python: make the sample runnable. If you can't, add ` norun` only after a real
+    title (```` ```typescript Mark all as read norun ````) and list it in Gaps, because
+    the word still shows in the title.
 
 Bad: `workflow: "order_placed", data: { foo: "bar" }`
 Good: `workflow: "quote-expiring-reminder", data: { quote_id: "QT-20931", lane: "Rotterdam → Hamburg", expires_in_hours: 2 }`
@@ -302,7 +336,8 @@ Good: `workflow: "quote-expiring-reminder", data: { quote_id: "QT-20931", lane: 
 - Mermaid for a flow or relationship the reader would otherwise hold in their head.
 - `<Frame>` + a real screenshot at dashboard decision points, captured from the staging
   dashboard (in the docs repo, with a flow: see `docs-ui-flows`). If you can't capture
-  one, leave `<!-- SCREENSHOT: Batch node settings panel open -->`. Never invent image
+  one, leave `{/* SCREENSHOT: Batch node settings panel open */}`. Never use HTML comments
+  (`<!-- -->`) in `.mdx`: MDX can't parse them and the whole page fails. Never invent image
   URLs.
 - `<Tabs>`/`<CodeGroup>` for the same task in several languages. Never repeat prose per
   language.

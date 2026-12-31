@@ -24,7 +24,7 @@ import (
 
 // Initialize SDK
 func main() {
-    suprClient, err: = suprsend.NewClient("_workspace_key_", "_workspace_secret_")
+    suprClient, err := suprsend.NewClient("_workspace_key_", "_workspace_secret_")
     if err != nil {
         log.Println(err)
     }
@@ -32,52 +32,49 @@ func main() {
     triggerWorkflowAPI(suprClient)
 }
 
-func triggerWorkflowAPI(suprClient * suprsend.Client) {
+func triggerWorkflowAPI(suprClient *suprsend.Client) {
 
     // Create WorkflowRequest body
-    wfReqBody: = map[string] interface {} {
+    wfReqBody := map[string]interface{}{
         "workflow": "_workflow_slug_",
-        "actor": map[string] interface {} {
-                "distinct_id": "0fxxx8f74-xxxx-41c5-8752-xxxcb6911fb08",
-                "name": "actor_1",
+        "actor": map[string]interface{}{
+            "distinct_id": "0fxxx8f74-xxxx-41c5-8752-xxxcb6911fb08",
+            "name": "actor_1",
+            "$skip_create": true,
+        },
+        "recipients": []map[string]interface{}{
+            // notify user
+            {
+                "distinct_id": "0gxxx9f14-xxxx-23c5-1902-xxxcb6912ab09",
+                "$email": []string{"abc@example.com"},
+                "name": "recipient_1",
+                "$locale": "en",
+                "$timezone": "America/New_York",
                 "$skip_create": true,
             },
-            "recipients": [] map[string] interface {} {
-                // notify user
-                {
-                    "distinct_id": "0gxxx9f14-xxxx-23c5-1902-xxxcb6912ab09",
-                    "$email": [] string {
-                        "abc@example.com"
-                    },
-                    "name": "recipient_1",
-                    "$preferred_language": "en",
-                    "$timezone": "America/New_York",
-                    "$skip_create": true,
-                },
-                // notify object
-                {
-                    "object_type":   "teams",
-                    "id": "finance",
-                    "$skip_create": true,
-                },
+            // notify object
+            {
+                "object_type": "teams",
+                "id": "finance",
+                "$skip_create": true,
             },
-            // data can be any json/serializable map structure
-            "data": map[string] interface {} {
-                "first_name": "User",
-                "invoice_amount": "$5000",
-                "invoice_id": "Invoice-1234",
-                "spend_amount": "$10",
-            },
+        },
+        // data can be any json/serializable map structure
+        "data": map[string]interface{}{
+            "first_name": "User",
+            "invoice_amount": "$5000",
+            "invoice_id": "Invoice-1234",
+            "spend_amount": "$10",
+        },
     }
 
-        w1: = & suprsend.WorkflowTriggerRequest {
-            Body: wfReqBody,
-            TenantId: "tenant_id1",
-            IdempotencyKey: "_unique_identifier_of_the_request_",
-        }
-        // Call Workflows.Trigger to send request to Suprsend
-    resp,
-    err: = suprClient.Workflows.Trigger(w1)
+    w1 := &suprsend.WorkflowTriggerRequest{
+        Body: wfReqBody,
+        TenantId: "tenant_id1",
+        IdempotencyKey: "_unique_identifier_of_the_request_",
+    }
+    // Call Workflows.Trigger to send request to Suprsend
+    resp, err := suprClient.Workflows.Trigger(w1)
     if err != nil {
         log.Fatalln(err)
     }
@@ -111,7 +108,7 @@ func triggerWorkflowAPI(suprClient * suprsend.Client) {
 | tenant_id                        | string                             | unique identifier of the [brand / tenant](/docs/tenants)                                                                                                                                                                                                                                                             |
 | idempotency_key                  | string                             | unique identifier of the request. We'll be returning idempotency_key in our [outbound webhook response](/docs/outbound-webhook). You can use it to map notification statuses and replies in your system.                                                                                                            |
 | recipients[].$timezone           | string                             | to set recipient's timezone. Used to send notification in user's local timezone. You can pass timezone in [IANA (TZ identifier)](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List) format.                                                                                                         |
-| recipients[].$preferred_language | string                             | to set recipient's preferred language. This is to support localization in notification content. You can pass the language in `ISO 639-1 2-letter` format. [Refer all language codes here](https://github.com/suprsend/suprsend-py-sdk/blob/v0.12.0/src/suprsend/language_codes.py) .                                   |
+| recipients[].$locale | string                             | Recipient's locale, such as `en` or `fr-CA`. SuprSend uses it to pick the language variant and translation file. See [Translations](/docs/translations) for supported codes. |
 
 ### Sending notification to multiple recipients
 
@@ -160,7 +157,7 @@ This is how the complete recipient object with look like
     "$email":["abc@example.com"],
     "$channels":["email","inbox"],
     "user_prop1":"value_1",
-    "$preferred_language":"en",
+    "$locale":"en",
     "$timezone": "America/New_York"
   }
 }
@@ -173,7 +170,7 @@ This is how the complete recipient object with look like
 | distinct_id                             | string                    | Unique identifier of the user to be notified.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `$<channel>` like `$email`, `$sms` etc. | array of string / objects | You can pass user channel information using `$<channel>` key. The channel info will be updated to user profile in the background. For this workflow, only channel values specified in this key will be used for sending notification (instead of all channel values present in User profile). Refer how different communication channels can be passed [here](/docs/go-trigger-workflow-from-api#add-user-communication-channel)                                                                                                                                                                                                                                                                                                                                                            |
 | $channels                               | array of string           | Use it to pass user's channel preference in the payload. You can always use our [in-build preference APIs](/docs/user-preferences) to maintain user notification preferences. Preferences defined within SuprSend will automatically apply with workflow trigger. By default, notifications will be sent to all channels defined in the workflow delivery node. However, if you have a scenario where user has specific channel preference for a notification (for example they only want to receive payment reminders via email), you can include that preference in the workflow payload. This will ensure that notifications are sent only to the channels specified in the $channels key. The supported channel values are `email, sms, whatsapp, androidpush, iospush, slack, webpush, ms_teams`. |
-| $preferred_language                     | string                    | to set recipient's preferred language. This is to support localization in notification content. You can pass the language in `ISO 639-1 2-letter` format. [Refer all language codes here](https://github.com/suprsend/suprsend-py-sdk/blob/v0.12.0/src/suprsend/language_codes.py) .                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| $locale                     | string                    | Recipient's locale, such as `en` or `fr-CA`. SuprSend uses it to pick the language variant and translation file. See [Translations](/docs/translations) for supported codes. |
 | $timezone                               | string                    | to set recipient's timezone. Used to send notification in user's local timezone. You can pass timezone in [IANA (TZ identifier)](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List) format.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | *                                       | key-value pair            | You can pass other user properties to render dynamic template content in key-value pair as `"user_prop1":"value1"` . Extra properties will be set in subscriber profile (as subscriber properties) which can then be used in the template as `$recipient.<property>`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
@@ -292,7 +289,7 @@ import (
 
 // Initialize SDK
 func main() {
-  suprClient, err := suprsend.NewClient("_workspace_key_", "_workspace_key_")
+  suprClient, err := suprsend.NewClient("_workspace_key_", "_workspace_secret_")
   if err != nil {
     log.Println(err)
   }
@@ -357,7 +354,7 @@ import (
 
 // Initialize SDK
 func main() {
-  suprClient, err := suprsend.NewClient("_workspace_key_", "_workspace_key_")
+  suprClient, err := suprsend.NewClient("_workspace_key_", "_workspace_secret_")
   if err != nil {
     log.Println(err)
   }
@@ -408,7 +405,7 @@ Once your request is accepted, you can check the status of your request in the '
 
 ## Bulk API for triggering multiple workflows
 
-Bulk API allows you to send multiple workflow requests in a single call. There isn't any limit on number-of-records that can be added to bulk_workflows instance. Use `.Append()` on `Workflows.bulkTriggerInstance()` instance to add however-many-records to call in bulk.
+Bulk API allows you to send multiple workflow requests in a single call. There isn't any limit on number-of-records that can be added to bulk_workflows instance. Use `.Append()` on `Workflows.BulkTriggerInstance()` instance to add however-many-records to call in bulk.
 
 Response is an instance of `suprsend.BulkResponse` type.
 
@@ -424,7 +421,7 @@ import (
 
 // Initialize SDK
 func main() {
-  suprClient, err := suprsend.NewClient("_workspace_key_", "_workspace_key_")
+  suprClient, err := suprsend.NewClient("_workspace_key_", "_workspace_secret_")
   if err != nil {
     log.Println(err)
   }
@@ -454,7 +451,7 @@ func triggerWorkflowAPI(suprClient *suprsend.Client) {
   // ...... Add as many Workflow records as required.
 
 // Create bulk workflows instance
-bulkIns := suprClient.Workflows.bulkTriggerInstance()
+bulkIns := suprClient.Workflows.BulkTriggerInstance()
 
 // add all your workflows to bulkInstance
 bulkIns.Append(w1, w2)
@@ -509,11 +506,11 @@ To add one or more Attachments to a Notification (viz. Email), call `wfInstance.
 <CodeGroup>
 
 ```go Request
-workflowBody := {...}
-wfInstance := Workflow{Body: workflowBody}
+workflowBody := map[string]interface{}{...}
+wfInstance := &suprsend.WorkflowTriggerRequest{Body: workflowBody}
 
 // this snippet can be used to add attachment to workflow
-err = wfInstance.AddAttachment("https://file_path.pdf")
+err = wfInstance.AddAttachment("https://file_path.pdf", &suprsend.AttachmentOption{})
 if err != nil {
     log.Println(err)
 }
@@ -594,7 +591,7 @@ For configuring a workflow from backend, you can pass following properties in yo
 | `notification_category` | You can understand more about them in the [Preference Category](/docs/notification-category) documentation                                                                                                                                                                                      | system / transactional / promotional                                                                                                                                     | _Mandatory_ |
 | `delay`                 | Workflow will be halted for the time mentioned in delay, and become active once the delay period is over.                                                                                                                                                                                         | **XX**d**XX**h**XX**m**XX**s or if its number (n) then delay is in seconds (n)                                                                                           | _Optional_  |
 | `users`                 | Array object of target users. At least 1 user mandatory. `distinct_id` for each user mandatory Channel information is non-mandatory. If you pass channel information here, then these channels will be used for sending notification otherwise channels will be picked from user profile.          | `"users":  { "distinct_id": "value", "$channels": [], "channel_information_dict": {} },`                                                                                 | _Mandatory_ |
-| `delivery`              | Delivery instructions for the workflow. You can enable smart delivery by setting `"smart":True` By default, delivery instruction will be `"delivery": { "smart": False, "success": "seen" }` Further details are given in the [below section](/docs/go-trigger-workflow-from-api#smart-delivery) | `delivery = { "smart": True/False, "success": "delivered/seen/interaction/", "time_to_live": "", "mandatory_channels": [] }` # list of mandatory channels e.g gation", | _Optional_  |
+| `delivery`              | Delivery instructions for the workflow. You can enable smart delivery by setting `"smart":True` By default, delivery instruction will be `"delivery": { "smart": False, "success": "seen" }` See [Smart Channel Routing](/docs/smart-delivery) for details | `delivery = { "smart": True/False, "success": "delivered/seen/interaction/", "time_to_live": "", "mandatory_channels": [] }` # list of mandatory channels e.g gation", | _Optional_  |
 | `data`                  | JSON. To replace the variables in the template, templates use [handlebars](https://handlebarsjs.com/guide/) language                                                                                                                                                                           | `"data": { "key": { "key": "value", "key": "value" } },`                                                                                                                   | _Optional_  |
 
 <Frame caption="To find the template slug name on SuprSend platform, click on the clipboard icon on Templates page. Templates > Template Details Page">

@@ -32,20 +32,74 @@ never has to guess a parameter name, a default, or which page to edit.
 4. **Locate pages.** `grep -rl` the docs for the feature, method, parameter and error
    names. List every page that mentions them, including SDK pages in other languages
    and the API reference. A missed page is the most common planner failure.
-5. **Verify facts.** For every claim the doc will make (param name, type, default,
+   - **Check every API that carries the object.** When a feature adds or changes a field
+     on something SuprSend stores (category, workflow, template, tenant, user, list…),
+     grep `openapi.yaml` for that object's paths and schemas in both the Hub API and the
+     Management API. Add every endpoint whose request or response carries it, including
+     get, list, create/update and commit/publish. A signal that only mentions the CLI or
+     the dashboard still triggers this: if the CLI or dashboard shows a field, an API
+     carries it. Confirm on staging which endpoints actually return the field, and drop
+     any that don't rather than guessing.
+5. **Research how competitors explain it** (new features). Follow
+   `suprsend-docs-writer` → Step 1.5 before deciding pages or framing: what they call it,
+   how they frame the benefit, the trade-off they state, what we do differently. Put the
+   findings in `summary` and in the changelog page's `pages[].what` so the writer frames
+   the page and the changelog from them. Research shapes framing only, never facts.
+6. **Decide where the content lives: existing pages or a new page.** Default to existing
+   pages. A feature that is a setting on an existing object, or a new way to do something
+   a page already covers, goes into those pages: the concept page introduces it, the setup
+   page shows how to turn it on, the page about the reader's task covers how it behaves.
+   Plan a new page only when no existing page has a natural home and the topic has its own
+   reader journey: several sections a reader would land on directly. If you can't tell,
+   plan both: put the recommended option in `pages[]`, describe the other option and its
+   page list in `open_questions` ("New page `docs/x.mdx` vs sections in A, B and C"), and
+   keep `confidence` below 0.8 so a human picks before anything is written.
+   The same applies inside a page. For a `clarification` or `docs_bug`, the fix is usually
+   the missing sentence added to the Note or section that already covers the topic. Plan a
+   new subsection with `<Steps>`, a persona walkthrough or sample code only when the reader
+   can't act from that sentence plus a link. A different action (delete vs disable) gets
+   its own sibling section, not a sentence squeezed into the other one's Note (#271: the
+   owner replaced a planned "Retiring a workflow" procedure with one sentence in the
+   existing disable Note and added a short "Deleting a workflow" section).
+   A new feature that spans several existing pages (an SDK prop plus its method, theme
+   and translation keys) gets one home for the full behaviour, usually the page where it
+   is styled or customised. Plan the other pages as TypeDef/code-block lines and at most a
+   short `<Note>` linking there. Don't plan a new section per page or a table that repeats
+   an interface the page already shows (#348: the brief planned "Archive all" sections on
+   four pages plus a translation-strings table; the owner kept TypeDef lines, one Note
+   and the customising page, and deleted the tables).
+   When a change removes the risk an existing `<Warning>` on a guide page describes, plan
+   to delete the Warning, not to rewrite it around the API or CLI edge case that's left.
+   That case goes on the reference page or in an FAQ answer (#345).
+7. **Verify facts.** For every claim the doc will make (param name, type, default,
    enum values, limits, error strings, version it shipped in), find the evidence in code
    or in the thread and cite it (`src/workflow.ts:88`, commit sha, or a short quote).
-   Unverifiable → it becomes an `open_question`, not a fact.
-6. **Pick the example.** Real signal → anonymised version of the customer's scenario
+   **Search the code before you ask.** Before you write an open question, look for the
+   answer in the repo that owns the behaviour: the SDK, CLI or MCP repo in
+   `config.yml → code_repos`, the API's validators, or the backend if you can read it.
+   For "which version shipped this", find the first release that contains the change
+   (`gh release list -R suprsend/<repo>`, `git tag --contains <sha>`) and cite it. Keep a
+   question open only when the code can't answer it, and say where you looked (#284: CLI
+   version; #271: the owner answered "check the backend / MCP repo code" for 3 of 4
+   questions).
+   Unverifiable → it becomes an `open_question`, not a fact. A product brief, PRD or spec
+   is **intent, not evidence**: every behaviour, number and UI label from it needs code,
+   a staging result or a current dashboard screenshot before it becomes a fact (#286:
+   the brief's lead time, CSV wait, rebuild rules, warning modal and checkbox label were
+   all wrong or never built).
+8. **Pick the example.** Real signal → anonymised version of the customer's scenario
    (`from_real_signal: true`). Commit → the persona from `customers.md` whose use case
-   this change serves. Write the scenario concretely: entities, event name, payload.
-7. **Write the test plan.** What the reviewer must run on staging to prove the doc is
+   this change serves. Pick one of the personas listed there, by name; never invent a
+   new one (#350: a made-up "B2C e-commerce flash sale" persona was swapped by the owner
+   for a B2B SaaS reminder). If none fits, use the closest and say why in the brief.
+   Write the scenario concretely: entities, event name, payload.
+9. **Write the test plan.** What the reviewer must run on staging to prove the doc is
    right: the exact API call or SDK method, the input, the expected result. Prose-only
    changes get an empty list.
-8. **Score confidence** (0–1): 0.9+ facts all verified in code, pages obvious;
+10. **Score confidence** (0–1): 0.9+ facts all verified in code, pages obvious;
    0.6–0.8 one assumption; <0.6 missing facts or intent unclear. Anything with open
    questions is not auto-ready regardless of score.
-9. **Write `.docs-agent/run/briefs.json`** matching `.docs-agent/schemas/brief.schema.json`.
+11. **Write `.docs-agent/run/briefs.json`** matching `.docs-agent/schemas/brief.schema.json`.
    Every input signal must appear exactly once: in a brief's `sources`, in `skipped`,
    or in `merged_into_existing`. Read the file back once to check it is valid JSON.
 
@@ -79,14 +133,26 @@ never has to guess a parameter name, a default, or which page to edit.
   (`<section>/<procedure>`), the page, the user's goal, where it starts if you know, and
   the moments worth a screenshot. Existing flows live in `.docs-agent/flows/`. Reuse
   their ids when the procedure already has one.
-- REST API change → the page to edit is `openapi.yaml` (doc_type `api_reference`): the
-  `reference/*.mdx` pages are generated from it. Add a new `reference/<slug>.mdx` +
-  `docs.json` entry only for a new endpoint. Workflow node or template schema change →
+- REST API change → the page to edit is `openapi.yaml` (doc_type `api_reference`): fields,
+  examples and responses on `reference/*.mdx` pages come from it. A caveat about how the
+  endpoint behaves (what it doesn't do, which values apply where, a link to a guide)
+  belongs in the `reference/<slug>.mdx` body as a `<Note>`. Plan it as that page, not as
+  spec description text. The page is a frontmatter wrapper you can edit, not a generated
+  file (#271). Add a new `reference/<slug>.mdx` + `docs.json` entry only for a new
+  endpoint. Workflow node or template schema change →
   `reference/workflow-nodes/*` with `suprsend/schema` as the source.
-- API, SDK or schema change → include the reference page for **every** SDK and the REST
-  reference in `pages[]`, list the variants the code supports in `pages[].what` (e.g.
+- SDK pages only for fields the SDK declares. A new API field can pass through an SDK
+  untouched (its body schema allows extra keys) without the SDK supporting it. Check
+  each SDK's request schema (`list_broadcast.json`, `workflow.json`…) and types; add the
+  SDK page only if the field is there, otherwise list the SDK gap in `open_questions`
+  for the SDK owners.
+- API, SDK or schema change → include the reference page for **every** SDK that declares
+  the change, and the REST reference, in `pages[]`, list the variants the code supports in `pages[].what` (e.g.
   "examples: single recipient, list of recipients, with tenant, with idempotency_key,
   error 422"), and set `postman: true`.
+- Keep links to other pages few. When the reader only needs to see something, like what
+  the recipient sees in their inbox, plan the screenshot on the page itself instead of
+  sending them elsewhere. One "read more" link to the page with the full details is enough.
 - Set `changelog: true` for new features, breaking changes and deprecations.
 - `ask`: who can answer open questions (commit author, thread owner).
 

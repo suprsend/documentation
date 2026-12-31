@@ -41,11 +41,11 @@ The following sections detail how to model this architecture in SuprSend, enabli
 
 | WorkVibe Platform | SuprSend Entity | Example |
 |:------------------|:---------|:--------|
-| **Environments** | **[Workspace](/docs/what-is-suprsend#workspaces)** | Dev, Staging, Pre-prod, Prod |
+| **Environments** | **[Workspace](/docs/workspaces)** | Dev, Staging, Pre-prod, Prod |
 | **Customer Organization** | **[Tenant](/docs/tenants)** | Uber (`tenant_id: uber`) |
 | **Employee** | **[User](/docs/users)** | Employee entity with email, phone, and profile attributes (`distinct_id: employee1`) |
 | **Orchestration Logic** | **[Workflows](/docs/workflows)** | Onboarding workflow: welcome email → first week check-in → manager introduction |
-| **Message Templates** | **[Templates](/docs/templates)** | New hire welcome template with Email and SMS support. Use [tenant components](/docs/tenants#using-tenant-components-in-templates) for per-tenant branding. |
+| **Message Templates** | **[Templates](/docs/templates)** | New hire welcome template with Email and SMS support. Use [tenant components](/docs/tenant-templates) for per-tenant branding. |
 | **Organization-level Controls** | **[Preference Categories](/docs/notification-category)** | `onboarding.new_hire_welcome` |
 | **Admin Preferences** | **[Tenant Preferences](/docs/tenant-preference)** | Uber's admin set which channels are applicable within each preference category for their internal team |
 | **Employee Preferences** | **[User Preferences](/docs/user-preferences)** | Employee opt-in/opt-out configuration for preference categories |
@@ -271,7 +271,7 @@ Once the setup is complete (we've configured tenants, categories, preferences, t
 
 <Steps>
   <Step title="Workflow Trigger">
-    WorkVibe triggers the workflow with `tenant_id: "uber"` in the payload. The workflow trigger payload must include the `tenant_id` to enable tenant-scoped customization.
+    WorkVibe triggers the workflow with `tenant_id: "uber"` in the payload. The workflow trigger payload should include the `tenant_id` to enable tenant-scoped customization.
     
     Here's an example trigger payload for the new employee onboarding workflow:
     
@@ -285,24 +285,26 @@ Once the setup is complete (we've configured tenants, categories, preferences, t
         "manager_name": "John Doe",
         "department": "Engineering"
       },
-      "recipient": {
-        "distinct_id": "employee1",
-        "email": "sarah@uber.com"
-      }
+      "recipients": [
+        {
+          "distinct_id": "employee1",
+          "$email": ["sarah@uber.com"]
+        }
+      ]
     }
     ```
     
     **Key fields:**
     - **workflow:** The workflow slug that identifies which workflow to execute
-    - **tenant_id:** Required field that enables tenant-specific branding, preferences, and vendor routing
+    - **tenant_id:** Optional field that enables tenant-specific branding, preferences, and vendor routing (defaults to the `default` tenant when omitted)
     - **data:** Event data variables used in template rendering
-    - **recipient:** User information for notification delivery
+    - **recipients:** List of recipients for notification delivery
   </Step>
   <Step title="Apply Tenant Preferences">
     SuprSend uses the `tenant_id` from the trigger payload to identify the tenant and resolve tenant vendors, then looks for workflow's linked category (`onboarding.new_hire_welcome`) to fetch tenant level preferences. Evaluates Uber's tenant-level defaults for `onboarding.new_hire_welcome`: Email ✅ , SMS ❌ , Slack ✅.
   </Step>
   <Step title="Apply Employee Preferences">
-    SuprSend then evaluates user preferences for the category by looking for the user corresponding to the `recipient -> distinct_id` in the trigger payload.
+    SuprSend then evaluates user preferences for the category by looking for the user corresponding to the `recipients -> distinct_id` in the trigger payload.
     Employee Preference Evaluation: Employee opts out of Slack ❌ → Final channel selection: Email only ✅.
   </Step>
   <Step title="Render template">

@@ -49,15 +49,21 @@ brief; human comments on the issue override it (they often answer open questions
    - Every code sample must run as-is against staging with only the documented
      house placeholders swapped (SDK samples `"_workspace_key_"`, `"_workspace_secret_"`; REST samples `Bearer __YOUR_API_KEY__`; management API `ServiceToken <SERVICE_TOKEN>`). Use the fixture IDs from `config.yml → reviewer.staging`
      where an ID must already exist (user, workflow slug, tenant). Mark samples that
-     cannot run (pseudo-code, partial snippets) with ` norun` in the fence info string.
+     cannot run (pseudo-code, partial snippets) as `suprsend-docs-writer` → "Samples that
+     can't run" says. A bare ` norun` shows up on the page as the block's title (#345).
    - Show the real response for API samples in a ```json block right after the request.
    - New page → add it to `docs.json` nav in the right group.
    - `changelog: true` → add an entry using the changelog template.
-4b. **Dashboard steps and screenshots.** If the brief lists `ui_flows`, or a page you
-   edit describes dashboard steps or has `<!-- SCREENSHOT -->` placeholders, follow
+4b. **Dashboard steps and screenshots.** When you rewrite a page, treat its existing
+   screenshots and click-paths as unverified: the dashboard may have changed. If the brief lists `ui_flows`, or a page you
+   edit describes dashboard steps or has `{/* SCREENSHOT */}` placeholders, follow
    `docs-ui-flows`: write or update the flow file, run it in capture mode, look at every
    image, and write the step text from what the browser actually clicked. Commit the
-   flow file and the images with the docs change.
+   flow file and the images with the docs change. A `{/* SCREENSHOT */}` placeholder is
+   the last resort: first use any image the owner attached in `brief.human_answers`
+   (save it under `images/docs/`, with alt text saying what it shows), and if a capture
+   fails, retry the flow once. Only then leave the placeholder and list it under Gaps in
+   the PR body.
 5. **Self-review** with `suprsend-docs-writer/references/review-checklist.md`. Fix every
    Blocker and Should-fix before committing.
 6. **Local checks** (tooling is installed by the workflow):
@@ -65,6 +71,8 @@ brief; human comments on the issue override it (they often answer open questions
    - `vale <changed .mdx files>` reports no errors. The repo's `.vale.ini` (Google + MDX
      styles, errors only) is the house linter; fix what it flags rather than disabling it.
    - If you changed `openapi.yaml`: `npx mintlify openapi-check openapi.yaml` passes.
+   - Every changed `.mdx` compiles with `@mdx-js/mdx` (a parse error blanks the whole page
+     in Mintlify). Placeholders and notes use `{/* */}`, never `<!-- -->`.
 7. **Commit** with a conventional message and the trailer:
    ```
    docs(<area>): <what changed>

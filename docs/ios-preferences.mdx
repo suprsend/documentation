@@ -29,11 +29,11 @@ Preference Page contains 2 sections:
 
 1. Category-level preference settings (Sections)
 
-   - [Sections](/docs/js-preferences#11-sections)
+   - [Sections](/docs/js-preferences#1-1-sections)
 
-   - [Categories](/docs/js-preferences#12-categories-sections---sub-categories)
+   - [Categories](/docs/js-preferences#preferences-data-structure)
 
-   - [Category Channel](/docs/js-preferences#13-category-channels-sections---sub-categories---channels)
+   - [Category Channel](/docs/js-preferences#preferences-data-structure)
 
      <Frame>
        <img
@@ -100,6 +100,8 @@ struct Category: Codable {
     var preference: PreferenceOptions
     var isEditable: Bool
     var channels: [CategoryChannel]?
+    var digestSchedule: CategoryDigestSchedule?
+    var properties: CategoryProperties?
 
     enum CodingKeys: String, CodingKey {
       case name
@@ -108,6 +110,8 @@ struct Category: Codable {
       case preference
       case isEditable = "is_editable"
       case channels
+      case digestSchedule = "digest_schedule"
+      case properties
     }
 
 }
@@ -249,6 +253,8 @@ struct Category: Codable {
  var preference: PreferenceOptions
  var isEditable: Bool
  var channels: [CategoryChannel]?
+ var digestSchedule: CategoryDigestSchedule?
+ var properties: CategoryProperties?
 
   enum CodingKeys: String, CodingKey {
     case name
@@ -257,6 +263,8 @@ struct Category: Codable {
     case preference
     case isEditable = "is_editable"
     case channels
+    case digestSchedule = "digest_schedule"
+    case properties
   }
 }
 ````
@@ -271,6 +279,8 @@ struct Category: Codable {
 | preference  | This key indicates if the category's preference switch is on or off. Get **OPT_IN** when the switch is on and **OPT_OUT** when the switch is off  |
 | is_editable | Indicates if the preference switch button is disabled or not. If its value is false then the preference setting for that category can't be edited |
 | channels    | data of all category channels to be shown below the sub-category. Loop through it to show checkboxes under every subcategory item.                |
+| digestSchedule | Digest schedule for the category, if one is configured: `id`, `label`, `frequency`, `interval`, plus `time`, `dtstart`, `weekdays` and `monthdays`, each with its own `editPolicy`, `defaultValue` and the user's `value`. Update it with [`updateDigestScheduleInCategory`](#update-digest-schedule-in-category). |
+| properties | Custom property on the category, if any: `key`, `label`, `valueType`, `editPolicy`, `defaultValue`, the user's `value`, and `choices` for choice types. Update it with [`updatePropertiesInCategory`](#update-properties-in-category). |
 
 ### 1.3 Category channels (sections -> sub-categories -> channels)
 
@@ -357,13 +367,14 @@ Use this method to get preferences data and create the preferences UI by followi
 
 <CodeGroup>
   ```swift syntax 
-  await SuprSend.shared.preferences.getPreferences(args: Preferences.Args(tenantId: "", tags: "", locale: "")) 
+  await SuprSend.shared.user.preferences.getPreferences(args: Preferences.Args(tenantId: "", showOptOutChannels: true, tags: .string(""), locale: "")) 
   ```
 </CodeGroup>
 
 | Argument (optional) | Description |
 | --------- | ----------- |
-| `tenantId` | Tenant identifier for loading per-tenant preferences. Defaults to the active tenant set in `identify` or [changeTenant](/docs/ios-integration#change-active-tenant) |
+| `tenantId` | Tenant identifier for loading per-tenant preferences. Defaults to the active tenant set in `identify` or [`changeTenant`](/docs/ios-integration#change-active-tenant) |
+| `showOptOutChannels` | Whether to return the channel list for opted-out categories. Defaults to `true`. |
 | `tags` | Filter categories by tags. Used to filter preference categories based on user's roles, department or teams. (see [Tags](/docs/notification-category#tags)) |
 | `locale` | Locale code (for example, `es`, `fr`, `de`, `es-AR`) to fetch preference translations in user's locale. When provided, category names and descriptions will be returned in the specified locale. If a translation is missing for the requested locale, the system automatically falls back in this order: `locale-region` (for example, `es-AR`) → `locale` (for example, `es`) → `en` (English - always available). |
 
@@ -373,13 +384,76 @@ If you are passing `tenantId` in preferences (or have set it via `identify` / `c
 
 **Returns:** `async -> PreferenceAPIResponse`
 
+### Get categories
+
+Use this method to get a page of preference categories without their sections.
+
+<CodeGroup>
+  ```swift syntax
+  await SuprSend.shared.user.preferences.getCategories(args: Preferences.CategoryArgs(tenantId: "", showOptOutChannels: true, tags: .string(""), locale: "", limit: 20, offset: 0))
+  ```
+</CodeGroup>
+
+| Argument (optional) | Description |
+| --------- | ----------- |
+| `tenantId`, `showOptOutChannels`, `tags`, `locale` | Same as in [`getPreferences`](#get-preferences-data). |
+| `limit` | Maximum number of categories to return. |
+| `offset` | Position of the first category to return. |
+
+`response.body?.results` is the list of `Category` items and `response.body?.meta` has the `count`, `limit` and `offset` of the page.
+
+**Returns:** `async -> CategoriesAPIResponse`
+
+### Get a single category
+
+Use this method to get one category by its id (the `category` key of a category).
+
+<CodeGroup>
+  ```swift syntax
+  await SuprSend.shared.user.preferences.getCategory(category: "category", args: Preferences.Args(tenantId: "", showOptOutChannels: true, locale: ""))
+  ```
+</CodeGroup>
+
+| Argument | Description |
+| --------- | ----------- |
+| `category` (required) | Id of the category to fetch. If it's empty, the SDK returns a validation error with the message `Category parameter is missing` and doesn't call the API. |
+| `args` | Optional. `tenantId`, `showOptOutChannels` and `locale` work the same as in [`getPreferences`](#get-preferences-data). `tags` isn't used by this method. |
+
+`response.body` is the `Category`.
+
+**Returns:** `async -> CategoryAPIResponse`
+
+### Get overall channel preferences
+
+Use this method to get only the [overall channel preferences](#2-overall-channel-preferences) of the user.
+
+<CodeGroup>
+  ```swift syntax
+  await SuprSend.shared.user.preferences.getOverallChannelPreferences(args: Preferences.Args(tenantId: ""))
+  ```
+</CodeGroup>
+
+| Argument (optional) | Description |
+| --------- | ----------- |
+| `tenantId` | Same as in [`getPreferences`](#get-preferences-data). The other `Preferences.Args` fields aren't used by this method. |
+
+`response.body?.channelPreferences` is the list of `ChannelPreference` items.
+
+**Returns:** `async -> PreferenceAPIResponse`
+
+<Note>
+`getCategories`, `getCategory` and `getOverallChannelPreferences` only return data. They don't load the preference data that the update methods work on, so you still need to call `getPreferences` before any update method. Before SDK `2.1.1` these three methods returned `APIResponse`.
+</Note>
+
 ### Update channel preference in category
 
 Calling this method will opt-in/opt-out users from that category-level channel. When the category's channel checkbox is editable and the user clicks on the checkbox you can call this method.
 
+The SDK applies the change to the local preference data at once and runs the API call in the background (see [Event listeners](#event-listeners)).
+
 <CodeGroup>
 ```swift syntax
-await SuprSend.shared.preferences.updateChannelPreferenceInCategory(
+SuprSend.shared.user.preferences.updateChannelPreferenceInCategory(
   channel: "channel",
   preference: PreferenceOptions,
   category: "category"
@@ -393,7 +467,21 @@ enum PreferenceOptions: String, Codable {
 
 </CodeGroup>
 
-**Returns:** `async -> PreferenceAPIResponse`
+For example, to turn off email for a "Homework updates" category:
+
+```swift
+let response = SuprSend.shared.user.preferences.updateChannelPreferenceInCategory(
+  channel: "email",
+  preference: .optOut,
+  category: "homework-updates"
+)
+```
+
+**Returns:** `PreferenceAPIResponse`
+
+<Note>
+Up to SDK 2.1.0 this method was `async`. From 2.1.1 it's synchronous, so remove `await` from your call. Keeping it only produces a compiler warning.
+</Note>
 
 <Frame>
   <img
@@ -413,7 +501,7 @@ This is category level preference changing method. Calling this method will opt-
 
 <CodeGroup>
   ```swift syntax
-  await SuprSend.shared.preferences.updateCategoryPreference(category: "category_value", preference: PreferenceOptions)
+  SuprSend.shared.user.preferences.updateCategoryPreference(category: "category_value", preference: PreferenceOptions)
 
 enum PreferenceOptions: String, Codable {
     case optIn = "opt_in"
@@ -423,7 +511,7 @@ enum PreferenceOptions: String, Codable {
 ````
 </CodeGroup>
 
-**Returns:** `async -> PreferenceAPIResponse`
+**Returns:** `PreferenceAPIResponse`
 
 ### Update overall channel preference
 
@@ -431,7 +519,7 @@ This method updated the channel-level preference of the user.
 
 <CodeGroup>
   ```swift syntax
-await SuprSend.shared.preferences.updateOverallChannelPreference(
+SuprSend.shared.user.preferences.updateOverallChannelPreference(
     channel: "channel",
     preference: ChannelLevelPreferenceOptions
 )
@@ -444,7 +532,7 @@ enum ChannelLevelPreferenceOptions: String, Codable {
 ````
 </CodeGroup>
 
-**Returns:** `async -> PreferenceAPIResponse`
+**Returns:** `PreferenceAPIResponse`
 
 <Frame>
   <img
@@ -458,25 +546,150 @@ enum ChannelLevelPreferenceOptions: String, Codable {
   />
 </Frame>
 
-### Event listeners
+### Update digest schedule in category
 
-All preferences update api's are optimistic updates. Actual API call will happen in background with 1 second debounce. Since its a background task SDK provides event listeners to get updated preference data based on API call status. Listen to this event listeners and update the UI accordingly.
+Use this method to change how often the user gets a digest for a category. Pass the `id` from the category's `digestSchedule`, plus only the fields you want to change. Fields you leave out keep their current value. Each of the schedule's `time`, `dtstart`, `weekdays` and `monthdays` fields has its own `editPolicy`, and a field can be changed only when it's `editable`.
 
 <CodeGroup>
 ```swift syntax
-SuprSend.shared.emitter.on(.preferencesUpdated) { data in
+await SuprSend.shared.user.preferences.updateDigestScheduleInCategory(
+  category: "category",
+  digestSchedule: UpdateCategoryDigestSchedulePayload(
+    id: "schedule_id",
+    time: String?,
+    dtstart: String?,
+    weekdays: [WeekDay]?,
+    monthdays: [MonthDay]?
+  ),
+  args: Preferences.Args? // optional: tenantId, tags, locale, showOptOutChannels
+)
+```
+</CodeGroup>
+
+| `UpdateCategoryDigestSchedulePayload` field | Type | Description |
+| --- | --- | --- |
+| `id` (required) | `String` | The `id` of the category's `digestSchedule`. |
+| `time` | `String?` | Time of day in `HH:MM` (24-hour), for example `"18:00"`. |
+| `dtstart` | `String?` | Start date-time in ISO 8601, for example `"2026-12-01T18:00:00"`. |
+| `weekdays` | `[WeekDay]?` | Days of the week: `.sunday`, `.monday`, `.tuesday`, `.wednesday`, `.thursday`, `.friday` or `.saturday`. |
+| `monthdays` | `[MonthDay]?` | Days of the month, as `MonthDay(pos:day:)`. `pos` is the 1-based position in the month (negative counts from the end). `day` is an optional list of `WeekDay` values the position applies to. |
+
+`args` is optional and takes the same fields as `getPreferences`. Leave it out, or leave out any of its fields, to use the values from your last `getPreferences` call, including the tenant it loaded. If you pass a different `tenantId`, the update is saved for that tenant but the reply isn't merged into the local preference data.
+
+This call isn't debounced: the SDK sends the request immediately and the method waits for the reply.
+
+- **On success,** `response.body` is the updated `Category`. The SDK also merges it into the local preference data (unless you passed a different `tenantId`, see `args` above), and `.preferencesUpdated` fires with the full data.
+- **On failure,** `response.error` is set and `.preferencesError` fires.
+
+For example, a parent switches their "Homework updates" digest from daily to Monday and Friday at 18:00. The settings screen then shows the saved schedule straight from the reply:
+
+```swift
+// homeworkUpdates is the "homework-updates" Category from getPreferences
+let response = await SuprSend.shared.user.preferences.updateDigestScheduleInCategory(
+  category: "homework-updates",
+  digestSchedule: UpdateCategoryDigestSchedulePayload(
+    id: homeworkUpdates.digestSchedule!.id,
+    time: "18:00",
+    weekdays: [.monday, .friday]
+  )
+)
+
+if let error = response.error {
+  // show error.message to the parent
+} else {
+  let savedSchedule = response.body?.digestSchedule
+  // show savedSchedule on the settings screen
+}
+```
+
+**Returns:** `async -> CategoryAPIResponse`
+
+### Update properties in category
+
+Use this method to set the user's value for custom properties on a category. Take the `key`, and the allowed values in `choices`, from the category's `properties`.
+
+<CodeGroup>
+```swift syntax
+await SuprSend.shared.user.preferences.updatePropertiesInCategory(
+  category: "category",
+  properties: [
+    UpdateCategoryPropertyPayload(key: "key", value: PropertyValue)
+  ],
+  args: Preferences.Args? // optional: tenantId, tags, locale, showOptOutChannels
+)
+
+enum PropertyValue: Codable, Equatable {
+  case string(String)
+  case number(Double)
+  case list([String])
+}
+```
+</CodeGroup>
+
+| `UpdateCategoryPropertyPayload` field | Type | Description |
+| --- | --- | --- |
+| `key` (required) | `String` | The property's `key`, from the category's `properties`. |
+| `value` (required) | `PropertyValue` | The user's value: `.string`, `.number` or `.list` of strings. |
+
+`args` works the same way as in [`updateDigestScheduleInCategory`](#update-digest-schedule-in-category): it's optional, and the reply isn't merged into the local data if you pass a different `tenantId` from the one `getPreferences` loaded.
+
+Like the digest schedule call, this call is sent immediately and awaited, not debounced. On success, `response.body` is the updated `Category`, which is also merged into the local preference data unless you passed a different `tenantId`, and `.preferencesUpdated` fires. On failure, `response.error` is set and `.preferencesError` fires.
+
+For example, the same parent sets their child's grade on the "Homework updates" category:
+
+```swift
+let response = await SuprSend.shared.user.preferences.updatePropertiesInCategory(
+  category: "homework-updates",
+  properties: [
+    UpdateCategoryPropertyPayload(key: "child_grade", value: .string("grade-5"))
+  ]
+)
+```
+
+**Returns:** `async -> CategoryAPIResponse`
+
+### Errors
+
+Check a response's `error` before you use its `body`. These are the cases the SDK handles for you:
+
+| Case | What you get |
+| --- | --- |
+| Empty `category` argument | `error.type` is `.validation` and `error.message` is `Category parameter is missing`. The SDK doesn't call the API. |
+| Empty `channel` argument | `error.type` is `.validation` and `error.message` is `Channel parameter is missing`. The SDK doesn't call the API. |
+| Called before `getPreferences` | `error.type` is `.validation` and `error.message` is `Call getPreferences method before performing action`. |
+| `category` not in the loaded preferences | `error.type` is `.validation` and `error.message` is `Category not found`. |
+| `updateCategoryPreference` on a category that isn't editable | `error.type` is `.validation` and `error.message` is `Category preference is not editable`. The SDK doesn't call the API. |
+| `updateChannelPreferenceInCategory` on a channel that isn't editable | `error.type` is `.validation` and `error.message` is `Channel preference is not editable`. The SDK doesn't call the API. |
+| `channel` not in the category's channels | `error.type` is `.validation` and `error.message` is `Category's channel not found`. |
+| `channel` not in the loaded overall channel preferences | `error.type` is `.validation` and `error.message` is `Channel data not found`. |
+| HTTP status outside 2xx | `error` is always set. If the server sends no error, `error.type` is `.unknown` and `error.message` is the HTTP status text. |
+| Preference value the SDK doesn't recognize | The value is read as `.optOut`. The rest of the preferences response loads normally. |
+
+### Event listeners
+
+`updateCategoryPreference`, `updateChannelPreferenceInCategory` and `updateOverallChannelPreference` are optimistic: the SDK updates the local data at once and makes the API call in the background with a 1-second debounce. `updateDigestScheduleInCategory` and `updatePropertiesInCategory` aren't debounced, but they fire the same events when their call finishes. Since its a background task SDK provides event listeners to get updated preference data based on API call status. Listen to this event listeners and update the UI accordingly.
+
+<CodeGroup>
+```swift syntax
+let updated = SuprSend.shared.emitter.on(.preferencesUpdated) { data in
   // update local store so that UI is updated with latest data
 }
 
-SuprSend.shared.emitter.on(.preferencesError) { error in
+let failed = SuprSend.shared.emitter.on(.preferencesError) { error in
   // show error toast to user
 }
+
+// when the screen goes away
+SuprSend.shared.emitter.off(updated)
+SuprSend.shared.emitter.off(failed)
 ```
 
 </CodeGroup>
 
+`on` returns a listener handle. Listeners aren't removed automatically, so call `off` with the handle when the screen goes away, or pass the event, for example `off(.preferencesError)`, to remove every listener for that event. Events aren't replayed to listeners you add later. `off` is available from SDK version `2.1.0`.
+
 ## Example
 
-Preferences UI example code: [PreferencesView.swift](https://github.com/suprsend/suprsend-swift-sdk/blob/main/Example/SuprSendSwiftExample-iOS/Views/Profile/Preferences/PreferencesView.swift) and [PreferenceModel.swift](https://github.com/suprsend/suprsend-swift-sdk/blob/main/Example/SuprSendSwiftExample-iOS/Model/PreferenceModel.swift)
+Preferences UI example code: [PreferenceScreen.swift](https://github.com/suprsend/suprsend-swift-sdk/blob/main/Example/SwiftExample/Screens/PreferenceScreen.swift)
 
 

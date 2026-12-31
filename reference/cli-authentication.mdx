@@ -22,8 +22,11 @@ The CLI resolves authentication using this priority order:
 
 | Priority | Method              | When to Use                                          | Duration       |
 |----------|---------------------|------------------------------------------------------|----------------|
-| 1        | Environment Variable | Running the CLI inside **CI/CD pipelines, Docker containers and servers** | Session-based  |
-| 2        | Command-Line Flag    | Best for **one-off commands, local testing, debugging** | One-time       |
+| 1        | Command-Line Flag    | Best for **one-off commands, local testing, debugging** | One-time       |
+| 2        | Environment Variable | Running the CLI inside **CI/CD pipelines, Docker containers and servers** | Session-based  |
+| 3        | [Profile](/docs/self-hosted/cli-profiles) | **Several accounts, or a self-hosted or BYOC deployment** | Saved in the config file |
+
+The flag beats `SUPRSEND_SERVICE_TOKEN` since CLI 1.2.0. In earlier versions, the environment variable took precedence.
 
 
 ### Environment Variable
@@ -46,17 +49,54 @@ suprsend workflow list --service-token "your_service_token_here"
 ```
 
 <Info>
-**Self-hosted or BYOC deployment?** These two methods work for SuprSend Cloud (SaaS), where the CLI connects to default SuprSend endpoints. If you are running a self-hosted or BYOC deployment with custom API endpoints, you'll need to set up CLI profiles to tell the CLI where your servers are. See [Setting Up CLI Access](/docs/self-hosted/cli-profiles).
+**Self-hosted or BYOC deployment?** These two methods work for SuprSend Cloud (SaaS), where the CLI connects to default SuprSend endpoints. If your self-hosted or BYOC deployment has custom API endpoints, set up CLI profiles to tell the CLI where your servers are. See [Setting Up CLI Access](/docs/self-hosted/cli-profiles).
 
-Profiles are not related to workspaces. The `-w` flag (e.g., `-w production`) selects a workspace. Profiles configure which *server* the CLI connects to.
+- **What a profile holds:** which *server* the CLI connects to, and the token to use.
+- **Default workspace:** a profile can also store a default workspace (`profile add --workspace`). It's used when `-w` and `SUPRSEND_WORKSPACE` aren't set.
+- **Pin a profile per project:** pass `--profile` or set `SUPRSEND_PROFILE`.
 </Info>
+
+## Check which profile, workspace and token the CLI uses
+
+Before you push or commit, check where the command will go:
+
+```shellscript
+suprsend whoami -w production --check
+```
+
+`whoami` shows the profile, API host and workspace in use, and where the token came from. It never prints the token.
+
+`--check` also tests them against the API:
+
+- It confirms the token works.
+- It confirms the workspace exists. Pass `-w`, or the workspace isn't checked.
+
+For a script or coding agent, add `-o json`. The main fields in the result:
+
+| Field | What it tells you |
+|---|---|
+| `profile` | The profile in use, or `(none)`. |
+| `workspace` | The workspace commands will use. |
+| `workspace_source` | Where the workspace came from. `default` means no workspace is set and commands will use `staging`. |
+| `mgmnt_url`, `base_url` | The API URLs in use. |
+| `service_token_source` | Where the token came from. The token itself is redacted. |
+| `checked` | `true` when the token works. |
+| `workspace_checked` | `true` when the workspace exists. |
+
+To see every environment variable the CLI reads, run `suprsend env`.
+
+<Tip>
+If a token is rejected, check the host as well as the token. A token works only on the host it was issued for, and the error names the host it was sent to.
+</Tip>
 
 ---
 
 ## Security best practices
 
 - **Do not commit tokens** in scripts, repositories, or configuration files. 
-- Prefer **environment variables** over command-line flags, since flags can appear in shell history or process listings. 
+- Prefer **environment variables** over command-line flags, since flags can appear in shell history or process listings. In CI, set the variable from the CI system's secret store, such as a GitHub Actions secret, not in the workflow file.
+- **Keep `~/.suprsend.yaml` private.** It holds your service tokens. The CLI makes it readable only by your user account; don't commit, copy or share it.
+- **Use `whoami` or `env` instead of opening the config file.** Both show the token redacted, so their output is safe to paste into a ticket or CI log, or to give a coding agent.
 - **Rotate service tokens regularly** and follow principle of least privilege and restrict permissions to the minimum required.
 
 ### Rotation Strategy

@@ -1,7 +1,6 @@
 ---
-title: "SuprSend MCP server (Beta)"
+title: "SuprSend MCP server"
 sidebarTitle: "Overview"
-tag: "BETA"
 description: "Connect SuprSend MCP to your AI clients (Claude, ChatGPT, Codex, Gemini and more) so your team can run notifications from the tools they already work in, without logging in to the SuprSend dashboard."
 ---
 
@@ -9,15 +8,15 @@ description: "Connect SuprSend MCP to your AI clients (Claude, ChatGPT, Codex, G
 
 SuprSend MCP exposes your SuprSend workspace (users, objects, tenants, lists, workflows, templates, preferences, translations, vendors and delivery data) as tools that an AI client such as Claude, ChatGPT, Codex or Gemini can call over OAuth. From natural-language prompts, it reads delivery logs and analytics, debugs why a notification didn't reach a user, edits workflows, templates and translations as drafts, updates user and tenant preferences, sends test notifications, and publishes the changes to production. You run the whole notification lifecycle without writing SQL, calling the API or opening the SuprSend dashboard.
 
-Use SuprSend MCP when you want an AI client to read and change your notifications with your account permissions. It uses the role on your SuprSend account, the same one the dashboard uses, so the agent can't do more than you can.
+Use SuprSend MCP when you want an AI client to read and change your notifications with your own SuprSend account. Your role on that account decides which tools the agent gets.
 
-Sign in with your SuprSend account from any MCP-capable client, such as Claude Code, the Claude app, ChatGPT, VS Code, Codex, Gemini CLI or Windsurf. The server is hosted, so there is nothing to install.
+Sign in with your SuprSend account from any MCP-capable client, such as Claude Code, the Claude app, ChatGPT, VS Code, Codex, Cursor, Kiro, Gemini CLI or Windsurf. The server is hosted, so nothing runs on your machine.
 
 ## How to connect
 
 The SuprSend MCP server is at `https://mcp.suprsend.com/mcp`. One endpoint works for every workspace, regardless of its data region.
 
-The setup is the same in every client:
+Add the server URL to your AI client. The setup is the same in every client:
 
 <Steps>
   <Step title="Pick your URL">
@@ -62,7 +61,7 @@ For the exact steps in your client:
 
 More clients that support remote MCP servers:
 
-{/* TODO(verify): sign-in from these clients has not been tested against the SuprSend server (DCR is off; the client must support the Client ID Metadata Document flow). Rork and GitHub Copilot coding agent are left out until eng confirms them. */}
+{/* TODO(verify): sign-in from these clients has not been tested against the SuprSend server. The server now supports both Dynamic Client Registration and Client ID Metadata Documents. Rork and GitHub Copilot coding agent are left out until eng confirms them. */}
 
 <CardGroup cols={3}>
   <Card title="Replit" icon="laptop-code" href="/reference/mcp-quickstart-replit">
@@ -82,12 +81,16 @@ More clients that support remote MCP servers:
   </Card>
 </CardGroup>
 
+<Note>
+  **Used `suprsend start-mcp-server` before?** That local server ran through the SuprSend CLI with a service token. It was deprecated in CLI 1.1.0 and removed in CLI 1.2.0, so use this hosted server instead. If you need service-token sign-in, or run a self-hosted (BYOC) SuprSend install, which the hosted server can't reach, stay on CLI 1.1.1, the last version with the local server: for example, `npx suprsend@1.1.1 start-mcp-server`.
+</Note>
+
 ## What you can do with MCP
 
 Use SuprSend MCP for these jobs:
 
 - **Integrate SuprSend into your product.** In a coding client like Claude Code or VS Code, the agent reads the SuprSend docs and your workspace's workflows, events and payload schemas, then writes the code: install or upgrade an SDK, identify users, add the Inbox, or adopt a new SuprSend feature.
-- **Build and edit notifications.** Describe the notification you need, and the agent creates the workflow and its templates for every channel, then adds the matching workflow trigger or event call to your codebase with a payload that fits the schema. Changes stay drafts until you publish them, so you can test first.
+- **Build and edit notifications.** Describe the notification you need, and the agent creates the workflow and its templates for every channel, then adds the matching workflow trigger or event call to your codebase with a payload that fits the schema. Changes stay drafts until you publish them, so you can test first. In clients that support MCP Apps, you see the workflow, the template and the rendered message right in the chat as the agent builds them.
 - **Debug a missed notification.** Ask why a user didn't get a message. The agent loads the workflow run first and finds the step where it stopped, then checks the user's profile, active channels, preferences and subscriptions, and the vendor routing. If your role allows it, the agent can also preview the message that was sent, with codes and link tokens masked.
 - **Query analytics and logs.** Ask questions in plain words: how many quote-expiring emails were delivered last week by tenant, which workflows failed most this month, or which API calls returned errors today. The agent writes read-only SQL over your logs and, in clients that support MCP Apps, shows the answer as a chart or table.
 - **Manage assets and data.** Create and update users, objects and tenants, set user and tenant preferences, build static or dynamic lists, and edit translations, preference categories and schemas. Add vendors, set the primary vendor and fallbacks for each channel, and upload images and PDFs to the SuprSend CDN.
@@ -124,23 +127,35 @@ See the [full tool list](/reference/mcp-tool-list) for every tool, whether it re
 
 ### Agent skills
 
-Skills are packaged SuprSend knowledge that the agent reads before it writes JSON or SQL, so it gets the format right the first time. The server serves four:
+Skills are packaged SuprSend knowledge that the agent reads before it writes JSON or SQL, so it gets the format right the first time instead of guessing field names. They come with the server: there's nothing to install. The server serves four:
 
-| Skill | What it teaches the agent |
-|---|---|
-| [`suprsend-workflow-schema`](/reference/agent-skill-workflow-schema) | Workflow JSON and every node type |
-| [`suprsend-template-schema`](/reference/agent-skill-template-schema) | Template variant JSON for every channel |
-| `suprsend-semantic-layer` | The tables, columns and SQL rules for `data_query` |
-| [`suprsend-docs-support`](/reference/agent-skill-docs-support) | How to read the SuprSend docs and get help |
+| Skill | What it does | The agent reads it before |
+|---|---|---|
+| `suprsend-workflow-schema` | Teaches the workflow JSON: every [node type](/docs/design-workflow), its fields and the validation rules. | Creating or editing a workflow (`workflows_save_draft`, `workflows_validate`) |
+| `suprsend-template-schema` | Teaches template variant JSON for every channel, plus Handlebars and JSONNET syntax. | Creating or editing a template variant (`templates_upsert_variant`, `templates_validate`) |
+| `suprsend-semantic-layer` | Describes the tables and columns behind logs and analytics, and the rules for writing SQL against them. | Querying delivery data (`data_query`) or writing a dynamic list query |
+| `suprsend-docs-support` | Maps the SuprSend docs and shows how to fetch any page as Markdown, so answers come from current docs. | Answering a how-to question or debugging |
 
-Clients with the MCP Skills extension load them directly. Other clients get the same files through the `docs_get_skill` tool, and the server instructions tell the model to read the matching skill first.
+Clients with the MCP Skills extension load them directly. Other clients get the same files as `skill://` resources or through the `docs_get_skill` tool, and the server instructions tell the model to read the matching skill first.
 
 ### MCP Apps
 
-In clients that support MCP Apps, two tools show interactive results instead of plain text:
+In clients that support MCP Apps, such as Claude, these tools show interactive previews in the chat instead of plain text. You can check what the agent built without opening the SuprSend dashboard:
 
-- **`data_query`** shows the answer as a chart (metric, line, bar, stacked bar or pie) or a table, with a Refresh button that runs the query again.
-- **`messages_get_content`** shows a preview of a sent email, Inbox, SMS or push message, with images and links off and codes masked. Slack messages show as JSON with a link to Slack's Block Kit Builder.
+| Preview | What you see | Shown by |
+|---|---|---|
+| **Workflow** | The workflow as the dashboard draws it: the trigger, every step, branches and the exit. | `workflows_view`, `workflows_save_draft`, `workflows_publish` |
+| **Template** | A read-only preview of the template, channel by channel, filled with its sample data. Shows the published version or the draft. | `templates_view`, `templates_set_mock_data`, `templates_publish` |
+| **Message** | The rendered message as the user got it: email, Inbox, SMS and push, with images and links off and codes masked. Slack shows as JSON with a link to Slack's Block Kit Builder. A send on several channels gets a tab per channel. | `messages_get_content`, and after a send, `workflows_test_run` and `templates_send_test` |
+| **Data** | The answer as a chart (metric, line, bar, stacked bar or pie) or a table, with a Refresh button that runs the query again. | `data_query` |
+
+So when you ask the agent to build a notification, you see the workflow when it saves the draft, the template when it fills in the sample data, and the message once the test send arrives, or the reason it wasn't sent.
+
+<Frame caption="Template and workflow previews in a Claude chat">
+  <img src="/images/mcp-app-thread-preview.png" width="600" alt="A Claude chat where the agent creates an email template and shows its preview with sample data, then adds it to a workflow and shows the workflow drawing" />
+</Frame>
+
+Each preview shows once. If the agent views the same version again within 2 minutes, it adds a note instead of a second preview, unless you ask to see it again. Previews never change anything: edits and publishes stay with the agent.
 
 In other clients, the same tools return text.
 
@@ -179,7 +194,10 @@ The server instructions follow the scope. They name only the tools on the connec
 
 ### Data access
 
-- The agent gets the same permissions your role has in the SuprSend dashboard. The server checks this on every call, and tools your role can't use don't appear in the client.
+- Your role decides which tools the agent gets. The server checks it on every call, and tools your role can't use don't appear in the client.
+- Admins get every tool. Members get every read-only tool except two admin-only reads that show sent message content:
+  - `messages_get_content`: the text of a sent message.
+  - `messages_preview_content`: the message preview shown in clients that support MCP Apps.
 - Sign-in uses OAuth. The access token works only for the SuprSend MCP server, not for the SuprSend dashboard or API.
 - API keys, workspace keys and signing keys aren't available through MCP. Codes and link tokens in sent messages are masked before the model sees them.
 
@@ -217,28 +235,22 @@ The model can misread a result or pick the wrong tool. Review what the agent pla
 
 ## Tell us what's missing
 
-SuprSend MCP is still evolving, and your feedback decides what we build next. Two tools send it straight to the SuprSend team from your chat:
+SuprSend MCP is still evolving, and your feedback decides what we build next. The **`get_more_tools`** tool reports a tool the agent needed but didn't have, straight to the SuprSend team from your chat. Ask: "Tell SuprSend you need a tool to clone a workflow."
 
-- **`get_more_tools`** reports a tool the agent needed but didn't have. Ask: "Tell SuprSend you need a tool to clone a workflow."
-- **`send_feedback`** reports a problem, or something that worked well. Ask: "Send SuprSend feedback that the template preview cut off my email."
+The agent can also call it on its own when it gets stuck. The report goes to the SuprSend team, along with your account and workspace, but never the results of your tool calls.
 
-The agent can also call them on its own when it gets stuck. Feedback goes to the SuprSend team, along with your account and workspace, but never the results of your tool calls.
-
-{/* TODO(verify): send_feedback and get_more_tools exist only when PostHog analytics is on (POSTHOG_PROJECT_TOKEN). Confirm analytics is on in production before publishing. */}
+{/* TODO(verify): get_more_tools exists only when PostHog analytics is on (POSTHOG_PROJECT_TOKEN). Confirm analytics is on in production before publishing. */}
 
 ## Next steps
 
 <CardGroup cols={2}>
-  <Card title="Quickstart" icon="bolt" href="/reference/mcp-quickstart">
-    Connect to a staging workspace and walk the steps from read to test send.
-  </Card>
-  <Card title="Recipes" icon="book-open" href="/reference/mcp-recipes">
+  <Card title="Prompt cheatsheet" icon="book-open" href="/reference/mcp-prompts">
     Prompts for debugging users, building workflows and checking delivery.
   </Card>
   <Card title="Reference" icon="wrench" href="/reference/mcp-tool-list">
     Tools, skills, MCP Apps and the server instructions.
   </Card>
-  <Card title="Troubleshooting" icon="life-ring" href="/reference/mcp-troubleshooting">
-    Fix sign-in, scope and send errors.
+  <Card title="Example app" icon="rocket" href="/reference/mcp-example-task-management-app">
+    Build a React task board with SuprSend Inbox and preferences, using ready-made AI prompts.
   </Card>
 </CardGroup>

@@ -15,7 +15,7 @@ It is a unified API to trigger workflow and doesn't require user creation before
 <CodeGroup>
 
 ```python Sample Payload
-from suprsend import Event
+from suprsend import Suprsend
 from suprsend import WorkflowTriggerRequest
 
 supr_client = Suprsend("_workspace_key_", "_workspace_secret_")
@@ -27,7 +27,7 @@ w1 = WorkflowTriggerRequest(
         "actor": {
             "distinct_id": "0fxxx8f74-xxxx-41c5-8752-xxxcb6911fb08",
             "name": "actor_1",
-            "$skip_create": true,
+            "$skip_create": True,
         },
         "recipients": [
             # notify user
@@ -35,12 +35,12 @@ w1 = WorkflowTriggerRequest(
                 "distinct_id": "0gxxx9f14-xxxx-23c5-1902-xxxcb6912ab09",
                 "$email": ["abc@example.com"],
                 "name": "recipient_1",
-                "$preferred_language": "en",
+                "$locale": "en",
                 "$timezone": "America/New_York",
-                "$skip_create": true,
+                "$skip_create": True,
             },
             # notify object
-            {"object_type": "teams", "id": "finance", "$skip_create": true},
+            {"object_type": "teams", "id": "finance", "$skip_create": True},
         ],
         "data": {
             "first_name": "User",
@@ -60,10 +60,11 @@ print(response)
 
 ```python Response
 {
-  success: true,
-  status: 'success',
-  status_code: 202,
-  message: { status: 'success' }
+  "success": True,
+  "status": "success",
+  "status_code": 202,
+  "message": "<message_id>", # message_id returned by the API
+  "raw_response": {...} # parsed API response json
 }
 ```
 
@@ -86,7 +87,7 @@ Once your request is accepted, you can check the status of your request on [Supr
 | `tenant_id`                       | `string`                           | Unique identifier of the [brand / tenant](https://docs.suprsend.com/docs/brands).                                                                                                                                                                                                                        |
 | `idempotency_key`                 | `string`                           | Unique identifier of the request. It will be returned in the [outbound webhook response](https://docs.suprsend.com/docs/outbound-webhook). You can use it to map notification statuses and replies in your system.                                                                                       |
 | `recipients[].$timezone`          | `string`                           | Used to set the recipient's timezone. Allows sending notifications in the user's local timezone. Pass the timezone in [IANA (TZ identifier)](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List) format.                                                                                  |
-| `recipients[].$preferred_language` | `string`                           | Used to set the recipient's preferred language. |
+| `recipients[].$locale` | `string`                           | Recipient's locale, such as `en` or `fr-CA`. SuprSend uses it to pick the language variant and translation file. See [Translations](/docs/translations) for supported codes. |
 
 ### Sending notification to multiple recipients
 
@@ -136,7 +137,7 @@ This is how the complete recipient object with look like
   "$email":["abc@example.com"],
   "$channels":["email","inbox"],
   "user_prop1":"value_1",
-  "$preferred_language":"en",
+  "$locale":"en",
   "$timezone": "America/New_York"
 }
 ```
@@ -148,7 +149,7 @@ This is how the complete recipient object with look like
 | `distinct_id`                   | `string`                          | Unique identifier of the user to be notified.                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `$<channel>` (for example `$sms`)     | `array of string / objects`       | You can pass user channel information using `$<channel>` key. The channel info will be updated in the user profile in the background. For this workflow, only channel values specified in this key will be used for sending notifications (instead of all channel values present in the user profile). Refer to how different communication channels can be passed [here](https://docs.suprsend.com/docs/python-trigger-workflow-from-api#add-user-communication-channel). |
 | `$channels`                     | `array of string`                 | Use it to pass the user's channel preference in the payload. You can always use our [in-built preference APIs](/docs/user-preferences) to maintain user notification preferences. Preferences defined within SuprSend will automatically apply with the workflow trigger. By default, notifications will be sent to all channels defined in the workflow delivery node. However, if the user has a specific channel preference for a notification (for example only wants to receive payment reminders via email), you can include that preference in the workflow payload. This ensures notifications are sent only to the channels specified in the `$channels` key. Supported channel values: `email, sms, whatsapp, androidpush, iospush, slack, webpush, ms_teams`. |
-| `$preferred_language`           | `string`                          | To set the recipient's preferred language. This supports localization in notification content. Pass the language in `ISO 639-1` 2-letter format. [Refer to all language codes here](https://github.com/suprsend/suprsend-py-sdk/blob/v0.12.0/src/suprsend/language_codes.py).                                                                                                                                                                                            |
+| `$locale`           | `string`                          | Recipient's locale, such as `en` or `fr-CA`. SuprSend uses it to pick the language variant and translation file. See [Translations](/docs/translations) for supported codes. |
 | `$timezone`                     | `string`                          | To set the recipient's timezone. Used to send notifications in the user's local timezone. Pass the timezone in [IANA (TZ identifier)](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones#List) format.                                                                                                                                                                                                                   |
 | `*`                             | `key-value pair`                   | You can pass other user properties to render dynamic template content in key-value pairs like `"user_prop1": "value1"`. Extra properties will be set in the subscriber profile (as subscriber properties), which can then be used in the template as `$recipient.<property>`.                                                                                                                                                  |
 
@@ -234,7 +235,7 @@ Hi recipient_1, actor_1 added 2 new comments on the annual IT report.
   "recipients": [
     {
       "distinct_id": "0gxxx9f14-xxxx-23c5-1902-xxxcb6912ab09",
-      "$email":["abc@example.com""],
+      "$email":["abc@example.com"],
       "name":"recipient_1"
     }
   ],
@@ -255,7 +256,7 @@ You can send notifications to anonymous users by passing ` "is_transient": True`
 <CodeGroup>
 
 ```python Request
-from suprsend import Event
+from suprsend import Suprsend
 from suprsend import WorkflowTriggerRequest
 
 supr_client = Suprsend("_workspace_key_", "_workspace_secret_")
@@ -299,7 +300,7 @@ For use cases where you want to send notifications to your enterprise customers'
 <CodeGroup>
 
 ```python Request
-from suprsend import Event
+from suprsend import Suprsend
 from suprsend import WorkflowTriggerRequest
 
 supr_client = Suprsend("_workspace_key_", "_workspace_secret_")
@@ -333,7 +334,7 @@ Bulk API allows you to send multiple workflow requests in a single call. There i
 <CodeGroup>
 
 ```python Request
-from suprsend import Event
+from suprsend import Suprsend
 from suprsend import WorkflowTriggerRequest
 
 supr_client = Suprsend("_workspace_key_", "_workspace_secret_")

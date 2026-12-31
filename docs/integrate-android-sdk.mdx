@@ -1,127 +1,374 @@
 ---
 title: "Integrate Android SDK"
-description: "SDK integration steps to enable Android push notifications in your native Android app with SuprSend, covering Gradle setup, FCM tokens, and user subscribe."
+description: "Install and initialize the SuprSend Android SDK in your Kotlin or Java app, then identify users, switch tenants, and handle SDK responses and logs."
 ---
+
+<Warning>
+  **This documentation is for version 3.x of the Android SDK**
+
+  If you are on an older version, refer to the [2.x documentation](https://github.com/suprsend/suprsend-android-sdk-old/blob/main/jwt/jwtLibrary/README.md) or the [legacy 1.x SDK](https://github.com/suprsend/suprsend-android-sdk-old).
+</Warning>
+
+Already using the SDK on `2.x`? See the [migration guide](/docs/android-migration-from-v2).
+
+## Requirements
+
+| Item                     | Version                 |
+| ------------------------ | ----------------------- |
+| Min SDK                  | 19 (Android 4.4 KitKat) |
+| Target / Compile SDK     | 33 (Android 13)         |
+| Kotlin                   | 1.3.72 or higher        |
+| JVM target               | 1.8                     |
+| Firebase Cloud Messaging | Required for push       |
+
+The SDK works in Kotlin and Java apps. Its public API uses no `kotlinx.coroutines` types, so it works with any coroutines version your app uses, or none.
 
 ## Installation
 
 <Steps>
-  <Step title="Add the mavenCentral() repository to your build file.">
+  <Step title="Add the mavenCentral() repository to your build file">
     <CodeGroup>
-      ```groovy Add it in your root build.gradle at the end of repositories
+      ```groovy build.gradle
       allprojects {
-      		repositories {
-      			...
-      			mavenCentral()
-      		}
-      	}
+          repositories {
+              ...
+              mavenCentral()
+          }
+      }
       ```
     </CodeGroup>
   </Step>
 
-  <Step title="Add Android SDK dependency inside app level build.gradle">
-    Add following line of code inside dependencies in app build.gradle
+  <Step title="Add the SDK dependency to your app's build file">
+    Add this line inside `dependencies` in your app's `build.gradle` or `build.gradle.kts`.
 
     <CodeGroup>
-      ```java build.gradle
+      ```kotlin build.gradle.kts
       dependencies {
-      	        implementation("com.suprsend:native:1.0.1")
-      	}
+          implementation("com.suprsend:native:3.1.0")
+      }
       ```
     </CodeGroup>
   </Step>
 </Steps>
 
-## &#x20;Initialization
+## Integration
 
 <Steps>
-  <Step title="Initialising Suprsend Android SDK">
-    To integrate SuprSend in your Android app, initialise the Suprsend android sdk in MainApplication inside `onCreate` method and just above `super.onCreate()` line.
+  <Step title="Create Client">
+    Call `SuprSend.initialize()` inside `onCreate` of your `Application` class. It must run before `identify`. If you call `identify` first, it returns a validation error and changes nothing.
 
     <CodeGroup>
-      ```kotlin kotlin
-      class MyApplication : Application() {
+      ```kotlin Kotlin
+      import android.app.Application
+      import app.suprsend.AppInfo
+      import app.suprsend.SuprSend
 
+      class MyApplication : Application() {
           override fun onCreate() {
-              SSApi.init(this,"WORKSPACE KEY", "WORKSPACE SECRET")
               super.onCreate()
+
+              SuprSend.initialize(
+                  context = this,
+                  publicApiKey = "YOUR_PUBLIC_API_KEY",
+                  appInfo = AppInfo(name = "Routewise", version = BuildConfig.VERSION_NAME) // optional
+              )
+          }
+      }
+      ```
+
+      ```java Java
+      import android.app.Application;
+      import app.suprsend.AppInfo;
+      import app.suprsend.SuprSend;
+
+      public class MyApplication extends Application {
+          @Override
+          public void onCreate() {
+              super.onCreate();
+
+              // initialize has no overloads in Java: pass every argument, with null for the optional ones
+              SuprSend.Companion.initialize(
+                      this,
+                      "YOUR_PUBLIC_API_KEY",
+                      new AppInfo("Routewise", BuildConfig.VERSION_NAME),
+                      null,
+                      null);
           }
       }
       ```
     </CodeGroup>
 
-    Replace **`WORKSPACE KEY`** and **`WORKSPACE SECRET`** with your workspace values. You will get both the tokens from [Suprsend API Keys ](https://app.suprsend.com/en/demo/developers/api-keys)[page ](https://app.suprsend.com/en/demo/developers/api-keys)***` (Settings page -> "API Keys"`***` section)`
-
-    <Frame>
-      <img src="/images/WorkspaceKeyandsecret.png" />
-    </Frame>
+    | Params         | Description                                                                                                                    |
+    | -------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+    | context\*      | Application `Context`. The SDK keeps `applicationContext`.                                                                     |
+    | publicApiKey\* | This is public Key used to authenticate API calls to SuprSend. Get it in SuprSend dashboard **ApiKeys -> Public Keys** section |
+    | appInfo        | Your app's name and version, as `AppInfo(name, version)`. The SDK sends it with every request in the client user agent.        |
+    | clientInfo     | Used by SuprSend's own wrapper SDKs. Leave it out in your app (pass `null` in Java).                                           |
+    | host           | Base URL the SDK sends requests to. Defaults to `https://hub.suprsend.com`.                                                    |
   </Step>
 
-  <Step title="Import SuprSend SDK in your client side code">
+  <Step title="Authenticate User">
+    Authenticate the user so that every action after it is done for that user. This step is mandatory and must run before any other method.
+
+    Call `identify` after login **and on every app launch**, in `Application.onCreate` after `initialize`. The SDK doesn't remember the user between launches. Until you call `identify`, other calls return an error.
+
     <CodeGroup>
-      ```kotlin kotlin
-      val ssApi = SSApi.getInstance()
+      ```kotlin Kotlin
+      // suspend form, call it from a coroutine
+      val response = SuprSend.shared.identify(
+          distinctId = "usr_8f3k2m",
+          options = SuprSend.IdentifyOptions(
+              userToken = userToken,     // when enhanced security mode is on
+              tenantId = "freightco-eu", // only in multi-tenant workspaces
+              // return the new token, or null if there isn't one
+              refreshUserToken = { oldUserToken, tokenPayload -> yourBackend.fetchUserToken("usr_8f3k2m") }
+          )
+      )
+      ```
+
+      ```java Java
+      // always call completion.complete, with null if there's no new token
+      RefreshUserTokenCallback refresher = (oldUserToken, tokenPayload, completion) ->
+              yourBackend.fetchUserToken("usr_8f3k2m", completion::complete);
+
+      SuprSend.getShared().identify(
+              "usr_8f3k2m",
+              new SuprSend.IdentifyOptions(userToken, "freightco-eu", refresher),
+              response -> { });
       ```
     </CodeGroup>
+
+    | Properties       | Description                                                                                                                                                                                                                                                          |
+    | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | distinctId\*     | Unique identifier to identify a user across platform.                                                                                                                                                                                                                |
+    | userToken        | Mandatory when enhanced security mode is on. This is ES256 JWT token generated in your server-side. Refer [docs](/docs/client-authentication#enhanced-security-mode-with-signed-user-token) to create userToken.                                                     |
+    | tenantId         | Needed only when your workspace has multiple tenants/brands. Scopes the identified user's activity to that tenant. Events, preferences and the push token use it. Its value must match `scope.tenant_id` in the `userToken` payload, else it raises a scoping error. |
+    | refreshUserToken | The SDK calls this before a request when the userToken expires within 30 seconds. It passes the old token and its decoded payload. Return the new token. If you return `null`, the request is sent with the current token.                                           |
+
+    `userToken`, `tenantId` and `refreshUserToken` are passed in `SuprSend.IdentifyOptions`. All three are optional.
+
+    - **Kotlin:** `refreshUserToken` is a `suspend` lambda, so you can call your backend directly inside it.
+    - **Java:** pass a `RefreshUserTokenCallback`. Always call `completion.complete(...)`, with `null` if there's no new token. Requests that need the token wait until you do.
+
+    Keep these rules in mind:
+
+    - After login, wait for the response before you open the logged-in screens.
+    - To switch users, call `reset` first. Identifying another user while one is signed in returns a validation error.
+    - If the `identify` request fails, the SDK clears the session it started. Call `identify` again.
+
+    **Returns:** `ApiResponse`
+
+    #### 2.1 Check if user is authenticated
+
+    This method checks if a user is authenticated, i.e. a `distinctId` is attached to the SuprSend instance. To check for userToken also, pass `checkUserToken` as `true`.
+
+    <CodeGroup>
+      ```kotlin Kotlin
+      SuprSend.shared.isIdentified(checkUserToken = true)
+
+      // distinctId of the identified user, or null
+      SuprSend.shared.getDistinctId()
+      ```
+
+      ```java Java
+      // pass the flag explicitly in Java
+      SuprSend.getShared().isIdentified(true);
+
+      SuprSend.getShared().getDistinctId();
+      ```
+    </CodeGroup>
+
+    `identify` attaches the user before its request finishes. To know that sign-in succeeded, check the `identify` response and not `isIdentified`.
+  </Step>
+
+  <Step title="Reset user">
+    This removes user data from the SuprSend instance. Call it on logout. It clears the user, user token, tenant, preference data and any preference updates that are waiting to be sent.
+
+    <CodeGroup>
+      ```kotlin Kotlin
+      SuprSend.shared.reset(unSubscribeNotification = true)
+      ```
+
+      ```java Java
+      SuprSend.getShared().reset(true, response -> { });
+      ```
+    </CodeGroup>
+
+    | Params                    | Description                                                                                      |
+    | ------------------------- | ------------------------------------------------------------------------------------------------ |
+    | unSubscribeNotification\* | When `true`, the SDK removes this device's FCM token from the user before it clears the session. |
+
+    `reset` doesn't wait for calls that are already running. Wait for it to finish before you identify the next user.
+
+    **Returns:** `ApiResponse`. It succeeds once the local state is cleared.
   </Step>
 </Steps>
 
+## Change active tenant
+
+Use the below method to switch the active tenant of identified user. This is meant for users whose `userToken` scopes multiple tenants (`scope.tenant_id` as an array) - identify once and switch between them without resetting the session.
+
+<CodeGroup>
+  ```kotlin Kotlin
+  val response = SuprSend.shared.changeTenant("freightco-us", PushTokenAction.MOVE)
+  ```
+
+  ```java Java
+  SuprSend.getShared().changeTenant("freightco-us", PushTokenAction.MOVE, response -> { });
+  ```
+</CodeGroup>
+
+| Properties        | Description                                                                                                                                                                                          |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| tenantId\*        | Tenant to switch to. Used by subsequent events and preferences requests. Must be one of the tenants scoped in `userToken`. `null` or a blank value clears the tenant, so the default tenant is used. |
+| pushTokenAction\* | What to do with this device's push token. See the table below.                                                                                                                                       |
+
+| PushTokenAction | What happens to this device's push token                        |
+| --------------- | --------------------------------------------------------------- |
+| `NONE`          | Stays attached to the current tenant. Only the tenant changes.  |
+| `COPY`          | Also attached to the new tenant. Stays on the current one.      |
+| `MOVE`          | Detached from the current tenant, then attached to the new one. |
+
+**Returns:** `ApiResponse`
+
+<Note>
+  Preferences already fetched keep the tenant they were loaded for. Call `getPreferences` again after `changeTenant` to load the new tenant's data.
+
+  If attaching the push token to the new tenant fails, the SDK restores the previous tenant and returns the error. With `MOVE`, it also attaches the token back to the previous tenant.
+</Note>
+
+## Calling the SDK
+
+`identify`, `track`, `reset`, `changeTenant`, the `user` methods and the preference read methods each come in two forms:
+
+| Form                                            | Use from          | Result                                                                                                        |
+| ----------------------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------------------- |
+| `suspend` function                              | Kotlin coroutines | Returned when the call finishes. Safe to call from the main thread.                                           |
+| Same parameters + a trailing `ResponseCallback` | Java or Kotlin    | Delivered on the main thread. The method returns a `Cancellable`. Call `cancel()` on it to skip the callback. |
+
+Calls run in parallel, so a call made later can finish first. When order matters, wait for the previous call to finish:
+
+- `identify` before any call that needs the user
+- `reset` before identifying the next user
+- `set` before `unset` of the same key
+
+In a coroutine, `suspend` calls already run one after another. With callbacks, make the next call from inside the callback.
+
+<CodeGroup>
+  ```kotlin Kotlin
+  lifecycleScope.launch {
+      SuprSend.shared.identify("usr_8f3k2m", SuprSend.IdentifyOptions(userToken = userToken))
+      SuprSend.shared.track("quote_requested") // runs after identify has finished
+  }
+
+  // callback form
+  // Kotlin 1.3: wrap the callback as ResponseCallback { ... }. A bare lambda needs Kotlin 1.4+.
+  SuprSend.shared.track("quote_requested", ResponseCallback { response -> })
+  ```
+
+  ```java Java
+  SuprSend suprSend = SuprSend.getShared();
+  suprSend.identify("usr_8f3k2m", new SuprSend.IdentifyOptions(userToken), identified -> {
+      if (identified.isSuccess()) {
+          suprSend.track("quote_requested", response -> { });
+      }
+  });
+  ```
+</CodeGroup>
+
+The code samples in the Android SDK docs show the `suspend` form for Kotlin and the callback form for Java.
+
+## Response Structure
+
+Almost all methods in this SDK return `ApiResponse`.
+
+<CodeGroup>
+  ```kotlin syntax
+  data class ApiResponse(
+      val status: ResponseStatus,       // SUCCESS or ERROR
+      val statusCode: Int? = null,
+      val body: String? = null,         // the server's reply
+      val error: ResponseError? = null, // set whenever status is ERROR
+      val exception: Exception? = null  // the cause of a network failure or an unexpected exception
+  ) {
+      fun isSuccess(): Boolean
+  }
+
+  data class ResponseError(
+      val type: ErrorType? = null,
+      val message: String? = null
+  )
+  ```
+
+  ```kotlin example
+  val response = SuprSend.shared.user.addEmail("priya.nair@routewise-demo.com")
+
+  if (!response.isSuccess()) {
+      Log.e("suprsend", "${response.error?.type}: ${response.error?.message}")
+  }
+  ```
+</CodeGroup>
+
+Preference methods return the same `error: ResponseError` in `PreferenceAPIResponse`, `CategoryAPIResponse` and `CategoriesAPIResponse`.
+
+| ErrorType            | Meaning                                                      |
+| -------------------- | ------------------------------------------------------------ |
+| `VALIDATION_ERROR`   | A check failed in the SDK or on the server. Nothing changed. |
+| `NETWORK_ERROR`      | No reply arrived, for example when the device is offline.    |
+| `TOKEN_INVALID`      | The user token is malformed, or the server rejected it.      |
+| `TOKEN_EXPIRED`      | The user token has expired.                                  |
+| `PERMISSION_DENIED`  | The server refused the request.                              |
+| `NOT_FOUND`          | The server didn't find the resource.                         |
+| `UNSUPPORTED_ACTION` | The server doesn't support the request.                      |
+| `UNKNOWN_ERROR`      | Anything else, including an unexpected exception in the SDK. |
+
 ## Logging
 
-By default the logs of SuprSend SDK are disabled. We recommend you to enable the SDK logs by setting its value to VERBOSE. You can enable the logs just in debug mode while in development by below condition.
-
+The SDK logs nothing by default. Set a log level to see its logs. Set it before `initialize` so that the logs of `initialize` show up too.
 
 <CodeGroup>
-  ```kotlin kotlin
-  ssApi.setLogLevel(level: LogLevel)
+  ```kotlin Kotlin
+  if (BuildConfig.DEBUG) {
+      SuprSend.setLogLevel(LogLevel.VERBOSE)
+  }
 
-  if (BuildConfig.DEBUG)
-    ssApi.setLogLevel(LogLevel.VERBOSE)
-
-  or
-
-  //You can send the SDK exception to your Crashlytics server
-  SSApi.setLogger(object : LoggerCallback {
-    override fun i(tag: String, message: String) {
-      // you will receive SDK info messages here
-    }
-
-    override fun e(tag: String, message: String, throwable: Throwable?) {
-      throwable ?: return
-      //Ex - FirebaseCrashlytics.getInstance().recordException(throwable)
-    }
+  // Optional: also receive the messages, for example to forward errors to your crash reporter
+  SuprSend.setLogger(object : LoggerCallback {
+      override fun v(tag: String, message: String) { }
+      override fun i(tag: String, message: String) { }
+      override fun e(tag: String, message: String, throwable: Throwable?) { }
   })
   ```
-</CodeGroup>
 
-## ProGuard Rules (For release build)
+  ```java Java
+  if (BuildConfig.DEBUG) {
+      SuprSend.Companion.setLogLevel(LogLevel.VERBOSE);
+  }
 
-For creating a release build you will need to add these below pro-guard rules:
+  SuprSend.Companion.setLogger(new LoggerCallback() {
+      @Override
+      public void v(@NonNull String tag, @NonNull String message) { }
 
+      @Override
+      public void i(@NonNull String tag, @NonNull String message) { }
 
-<CodeGroup>
-  ```yaml yaml
-  # SuprSend Sdk
-  -dontwarn app.suprsend.**
-  -keep class app.suprsend.**{*;}
-
-  # Xiaomi
-  -keep class app.suprsend.xiaomi.SSXiaomiReceiver {*;}
-  #SDK has been obfuscated and compressed to avoid class not found error due to re-obfuscation.
-  -keep class com.xiaomi.**
-  #If the compiling Android version you are using is 23, you can prevent getting a false warning which makes it impossible to compile.
-  -dontwarn com.xiaomi.push.**
-  -keep class com.xiaomi.mipush.sdk.MiPushMessage {*;}
-  -keep class com.xiaomi.mipush.sdk.MiPushCommandMessage {*;}
-  -keep class com.xiaomi.mipush.sdk.PushMessageReceiver {*;}
-  -keep class com.xiaomi.mipush.sdk.MessageHandleService {*;}
-  -keep class com.xiaomi.push.service.XMJobService {*;}
-  -keep class com.xiaomi.push.service.XMPushService {*;}
-  -keep class com.xiaomi.mipush.sdk.PushMessageHandler {*;}
-  -keep class com.xiaomi.push.service.receivers.NetworkStatusReceiver {*;}
-  -keep class com.xiaomi.push.service.receivers.PingReceiver {*;}
-  -keep class com.xiaomi.mipush.sdk.NotificationClickedActivity {*;}
+      @Override
+      public void e(@NonNull String tag, @NonNull String message, @Nullable Throwable throwable) { }
+  });
   ```
 </CodeGroup>
 
-***
+| LogLevel  | What is logged                                                                      |
+| --------- | ----------------------------------------------------------------------------------- |
+| `VERBOSE` | Everything, including request and response bodies, push payloads and the FCM token. |
+| `DEBUG`   | Same as `INFO`.                                                                     |
+| `INFO`    | Info and error messages.                                                            |
+| `ERROR`   | Errors only.                                                                        |
+| `OFF`     | Nothing. This is the default.                                                       |
+
+The `LoggerCallback` receives only the messages at or above the level you set.
+
+## ProGuard and R8
+
+The SDK ships its own consumer rules. You don't need to add any ProGuard or R8 rules for SuprSend in your app.

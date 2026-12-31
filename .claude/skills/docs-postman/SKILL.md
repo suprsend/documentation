@@ -15,6 +15,13 @@ Read `references/learnings.md` first.
 
 - `postman/collection.json`: the live collection, just pulled from Postman (Collection
   v2.1 format). Any edits the team made in the Postman app are already in it. Keep them.
+  The pull can also **undo repo changes**: a merged PR that changed the collection but
+  was never published to Postman gets overwritten by the older app version (#345 undid
+  #271's Cancel Workflow changes, and the owner had to restore them). Before editing,
+  run `git diff <base> -- postman/collection.json` and read every request the pull
+  changed. If `git log <base> -- postman/` shows a merged PR made that change on `main`,
+  restore `main`'s version of that request and say so in the summary. Only keep app edits
+  that are newer than what's on `main`.
 - `.docs-agent/run/api-changes.txt`: the API docs diff on main, or "drift check".
 - API reference pages in the repo, and the code (clone read-only) when the docs don't
   settle a question.

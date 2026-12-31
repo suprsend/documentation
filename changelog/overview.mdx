@@ -4,6 +4,231 @@ title: "Product Updates"
 mode: "wide"
 ---
 
+<Update label="17 December 2026" tags={["Geofencing"]}>
+  ## Geofencing: trigger notifications when users enter or leave a location
+
+  A shopper walks past your store and gets a push with today's offer. A truck driver pulls into a depot and dispatch gets a Slack alert. A clinic patient arrives and the front desk is notified before they walk in.
+
+  Draw a circle on the map, connect it to a workflow, and start sending location from your app or backend. SuprSend evaluates each GPS point on the server, fires `$GEOFENCE_ENTERED` and `$GEOFENCE_EXITED` events, and triggers workflows across any channel — to the user or to someone else on your team.
+
+  <Frame>
+    <img src="/images/geofence-map-detail-card.png" />
+  </Frame>
+
+  ### Why server-side geofencing
+
+  - **No per-device fence limits, no app updates:** Send GPS points from the Expo SDK, your backend API, or a fleet tracker. You aren't capped by OS region-monitoring limits, and edits to a geofence take effect on the very next location point.
+  - **Built for multi-tenant apps:** Manage up to 1,000 geofences per tenant under one workspace, with isolated user state and tenant branding — no spinning up a separate account per store, restaurant, or customer.
+  - **Create geofences visually or via API:** Drop a pin by address or coordinates, set a radius (100 m to 10 km), and add tags and custom properties in the dashboard or with the [Geofence API](/reference/upsert-geofence).
+
+  ### Workflows, personalization, and retargeting
+
+  - **Geofence Entry/Exit triggers:** Match all geofences, specific IDs, or tags, with a configurable per-user, per-geofence cooldown (default 6 hours).
+  - **Dwell-time flows out of the box:** Combine a geofence entry trigger with [Wait Until](/docs/wait-until) to send only after a user has stayed inside a zone for a set duration.
+  - **Location-aware templates & segments:** Personalize messages with `{{$geofence.name}}`, `{{$geofence.address.city}}`, and `{{$geofence.properties.store_code}}`, and retarget users in Segment Lists using geofence events.
+
+  ### Built-in guardrails, privacy, and debugging
+
+  - **No noisy edge cases:** Stale-point drops (>10 min), low-accuracy filtering (>500 m), rate limiting, deduplication, and an exit buffer to stop boundary flickering are all on by default.
+  - **Privacy by default:** Only a user's last accepted point is stored (no location history). State expires automatically after 24 hours of inactivity, or immediately via [Clear Location](/reference/clear-location).
+  - **Full visibility:** Every accepted or dropped point and skipped cooldown shows up in Request logs, alongside a Location card on each user's profile showing active geofences and device permission readiness.
+
+  Availability: Included on Enterprise, or available as a Business plan add-on. Reach out to support to enable this in your account.
+
+  :notebook: [Geofencing docs](/docs/geofence) · [API reference](/reference/upsert-geofence) · [Send Location](/reference/send-location)
+</Update>
+
+<Update label="1 December 2026" tags={["CLI", "AI"]}>
+  ## SuprSend CLI 1.2.0: built for coding agents
+
+  <Note>
+    This release has breaking changes. Read [Upgrade from 1.1.x to 1.2.0](/reference/cli-migration#upgrade-from-1-1-x-to-1-2-0) before you update a script or pipeline.
+  </Note>
+
+  Most people running the SuprSend CLI aren't typing commands themselves anymore. Claude Code, Cursor or Codex runs it for them. An agent only knows what the CLI tells it, so a silent overwrite, a list cut off at 20 items, or "pushed" printed for every file leads it to the wrong answer. 1.2.0 fixes that. We tested it by having coding agents do real developer and CI/CD tasks with the CLI, then fixed everything that tripped them up.
+
+  ### Know exactly what changed
+
+  - **Clear status for every item** → Each push now reports every template, workflow, event and category as `created`, `updated`, `unchanged` or `skipped`, with totals in the summary. Commits are reported separately. CI logs and agents can tell what actually changed.
+  - **No more silent overwrites** → If someone edits a template or workflow in the dashboard after your last pull, push skips your older copy and says why, instead of replacing their work. If it changed on both sides, push fails with `api-conflict` and exit code `1`. Commit the `.suprsend-state.json` that pull writes so push can tell, and pass `--overwrite` when you do mean to replace it.
+  - **Dry runs that preview** → `push --dry-run` and `sync --dry-run` compare with the workspace and report what a real run would create, update or commit.
+  - **Lists return everything** → `workspace list`, `template list`, `workflow list` and the other list commands return every item, not just the first 20.
+
+  ### Output agents can read
+
+  - **Clean output when piped** → Results print to stdout even when there's no terminal. With `-o json`, push, pull, commit and sync return one JSON document with `ok`, `counts` and `items`, and nothing else on stdout. Errors with `-o json` come back as a single JSON error on stderr.
+  - **Exit codes that match the docs** → Every command now exits with the codes listed in the [exit-code table](/reference/cli-ci-cd#how-the-cli-behaves-in-ci), so scripts and agents can branch on them.
+  - **Errors that say what to do next** → A mistyped workspace fails before any write and suggests the closest match. "Invalid service token" names the host and where the token came from.
+  - **`-q` keeps the result** → Quiet mode hides the progress noise but still prints the outcome.
+
+  ### Safer defaults for workspaces
+
+  - **`whoami`** → Shows the active profile, host, workspace and where the token came from, without ever printing the token.
+  - **`SUPRSEND_REQUIRE_WORKSPACE=1`** → Turns a write with no workspace set into an error instead of falling back to `staging`. We recommend it for CI and shared accounts.
+  - **Clear precedence** → For the workspace, `-w` wins over `SUPRSEND_WORKSPACE`, then the profile, then `staging`. For the token, `--service-token` now wins over the env var.
+  - **Per-project profiles** → Use `--profile` or `SUPRSEND_PROFILE` to pin a profile to a project. `profile add` with `--name` and `--service-token` now creates `~/.suprsend.yaml` for you (file mode `0600`), with no prompt.
+
+  ### Smaller fixes
+
+  - `category list` now includes the category slug, which workflows, preferences and translation files use.
+  - `template push` round-trips name, description and tags, and pulled `template.json` files include `$schema`.
+  - Leaving out `enabled_channels` keeps the draft's channels, and `[]` clears them.
+  - `event pull` writes every event, not only the ones linked to a schema.
+  - `--version` works as a flag.
+  - `generate-types` accepts `-w`, no longer prints debug lines, and its help says the Python output needs pydantic. Plain TypeScript output types `date-time` fields as strings.
+  - `start-mcp-server` has been removed. Use the [hosted MCP server](/reference/mcp-overview) at `https://mcp.suprsend.com/mcp`.
+
+  ### The `suprsend-cli` skill is updated too
+
+  It now says how to install the CLI: `npm install -g suprsend` with a pinned version in CI, or Homebrew. It also includes a GitHub Actions example, so agent-written CI jobs stop failing on step one.
+
+  ```shellscript
+  npm install -g suprsend@1.2.0
+  ```
+
+  📘 [CLI overview](/reference/cli-intro) · [Installation](/reference/cli-installation) · [CLI changelog](/reference/cli-changelog)
+</Update>
+
+<Update label="1 December 2026" tags={["MCP", "AI"]}>
+  ## MCP Apps: Your AI client can now show you the notification, not just describe it
+
+  Last time, we brought SuprSend into your AI agent. There was still one annoying bit. The agent could build and test your workflow, but if you wanted to see it, you had to open the SuprSend dashboard to get a visual sense of it.
+
+  Now it all shows up in the chat. In clients that support MCP Apps, like Claude, **you can see the workflow, the template and the delivered message right in the conversation**, while the agent builds them.
+
+  <Frame>
+    <video controls autoPlay muted loop playsInline className="w-full aspect-video" src="/images/suprsend-mcp-apps.mp4" />
+  </Frame>
+
+  ### What you'll see
+
+  - **The workflow, drawn out** → Every time the agent saves or publishes a workflow, you see it the way the dashboard draws it. You can see the entire flow and then click on any step to see its details. You can also ask "Show me the quote-expiring-reminder workflow" to look at any workflow in your workspace.
+  - **Preview of the template your users will see** → When the agent writes a template, you get a preview for each channel with realistic sample values. You approve the content instead of squinting at JSON. You can preview the draft or compare it with what's live.
+  - **Delivered message** → After a test run, you see the message as it was delivered, with a tab for each channel. If it didn't send, the chat tells you why, so you can fix it right there.
+
+  That means you can catch a wrong step, a broken layout or a missing `{{first_name}}` before anything goes live.
+
+  Previews are read-only, so looking at them never changes anything. The agent only edits or publishes when you ask it to.
+
+  Also new: `workflows_archive` and `templates_archive`, for clearing out workflows and templates you've stopped using.
+
+  Try it, poke around and tell us what's useful and what's weird.
+
+  📘 [MCP changelog](/reference/mcp-changelog)
+</Update>
+
+<Update label="26 November 2026" tags={["Preferences", "API"]}>
+  ## Rename preference categories without breaking workflows
+
+  Fixing a typo or renaming "Quote Updates" to "Quote Alerts" used to change the sub-category's slug. Workflows and triggers still pointed at the old slug. Now you can change the name without affecting the slug.
+
+  - **Set your own slugs** → Pass `category` on a sub-category or `slug` on a section when you create or update categories. Leave it out and SuprSend derives the slug from the name, as before.
+  - **Rename safely** → Renaming a sub-category on the dashboard keeps its slug. Through the API or CLI, send the existing slug with the new name.
+  - **Slug rules** → Lowercase letters and digits separated by a single hyphen or underscore, up to 128 characters. A sub-category slug can't be `system`, `transactional` or `promotional`.
+
+  📘 See [how to rename a sub-category without changing its slug](/docs/managing-notification-categories#can-i-rename-a-sub-category-without-changing-its-slug).
+</Update>
+
+<Update label="23 November 2026" tags={["Templates", "Email"]}>
+  ## Email Headers: group related emails into a single thread
+
+  A quote gets requested, updated, then is about to expire. That's three emails about one thing, and they used to show up as three separate conversations. Now you can set the `In-Reply-To` and `References` headers on an email template, so Gmail and Outlook group them into one thread.
+
+  <Frame>
+    <img src="/images/docs/templates-editor-email-settings-headers.png" width="500" alt="Email Settings panel with the Headers section highlighted: In-Reply-To and References rows, each set to the same quote message ID, and an Add Header button below" />
+  </Frame>
+
+  - **Set in the template** → Add the headers in Email Settings, or in the template's `headers` content through the Management API, CLI or MCP.
+  - **Values use variables** → Build the message ID from data in the trigger, like `<quote-{{quote_id}}@mail.routewise.example>`, so every email about the same quote shares it.
+  - **Per variant** → Each template variant can set its own headers.
+
+  <Note>Gmail and Outlook thread emails only when both headers and the subject match. Give every template in the thread the same subject, like `Quote {{quote_id}} for {{lane}}`, and put what changed in the body.</Note>
+
+  📘 Set it up in [Email settings](/docs/email-template#email-settings).
+</Update>
+
+<Update label="17 November 2026" tags={["Inbox", "SDK"]}>
+  ## Archive all notifications in the Inbox
+
+  An overnight incident sent hundreds of monitoring alerts to your users' Inbox. The incident is resolved, but the alerts are still there, burying everything else. Archiving them one at a time isn't a real option. Your users can now clear their whole Inbox in one click.
+
+  Pass `showArchiveAll` to the React `Inbox` or `NotificationFeed` and an **Archive all** button appears next to **Mark all as read**. Because there's no undo-all, the button asks the user to confirm first.
+
+  ```jsx
+  <Inbox showArchiveAll />
+  ```
+
+  <Frame>
+    <img src="/images/docs/inbox-archive-all-confirm.png" width="500" alt="Inbox header with Archive all and Mark all as read, and a confirmation banner below it: Are you sure you want to archive all notifications? This can't be reversed. with Cancel and Archive all links" />
+  </Frame>
+
+  - **Every tab, one tenant** → It archives all of the user's notifications in the current tenant, across all tabs, not only the one that's open.
+  - **Runs in the background** → The user sees "Archiving in progress" and the feed refreshes once it completes.
+  - **Off by default** → Nothing changes in your Inbox until you add the prop.
+  - **Your own UI** → Custom headers get an `archiveAll` function, and headless JavaScript apps can call `feedClient.markAllAsArchived()`. Add your own confirmation, since these archive right away.
+
+  Available in `@suprsend/react` 1.6.0 and `@suprsend/web-sdk` 5.5.0, with the new strings translated in `@suprsend/react-core` 2.5.0.
+
+  📘 Read more in [Archive all button and banner](/docs/react-customising-feed#archive-all-button-and-banner).
+</Update>
+
+<Update label="7 November 2026" tags={["Templates", "Web Push"]}>
+  ## Set a time-to-live on web push
+
+  Web push templates now have a **TTL** setting: how long a notification stays deliverable when the user doesn't have their browser open. Once it passes, the notification is dropped instead of reaching the user late.
+
+  For example, without a short TTL, a rep who opens their browser an hour after a demo ended can still get "Your client demo starts in 15 minutes." Give the demo reminder a 15-minute TTL, and the rep won't get it once the demo has started.
+
+  <Frame>
+    <img src="/images/docs/templates-editor-web-push-ttl.png" width="500" alt="Web Push editor TTL setting turned on with Fixed selected, showing Days, Hours, Minutes and Seconds dropdowns" />
+  </Frame>
+
+  - **Fixed** → Pick a duration from 1 second to 28 days. For example, 15 minutes for a demo reminder.
+  - **Dynamic** → Take the TTL from your trigger data with a Handlebars variable like `{{starts_in}}`, so each demo reminder expires when that demo starts.
+  - **Default** → If you leave TTL off, SuprSend sets it to 1 hour.
+
+  📘 Read more in [Web Push templates](/docs/web-push-template#time-to-live-ttl).
+</Update>
+
+<Update label="30 October 2026" tags={["MCP", "AI"]}>
+  ## SuprSend MCP is out of beta
+
+  The hosted SuprSend MCP server at `https://mcp.suprsend.com/mcp` is out of beta. Since the launch on 12 October, teams have used it to run their notifications from Claude, ChatGPT, Cursor and other AI tools, and it now has 95 tools.
+
+  ### What companies use it for
+
+  - **Designing templates and workflows** → A proptech company created a full team-invite flow from scratch, tested it in staging, and shipped it to production without opening the dashboard.
+  - **Building lists and segments** → A data team previewed audience segments and matched their dynamic list members against their data warehouse before sending.
+  - **Triggering broadcasts** → A creator platform dry-ran a product launch, then sent it to four lists in waves, checking delivery after each one.
+  - **Debugging delivery failures** → When a daily digest stopped after a release, an identity verification company read the step logs of failed runs to find the cause.
+  - **Cancelling workflow runs** → When an event was called off, a learning platform stopped about 150 pending reminders before any went out.
+  - **Tracking delivery and engagement** → An operations software company pulled monthly sends, deliveries, opens and clicks for 13 digest notifications in one conversation.
+
+  ### What's new since the launch
+
+  - **Version history and diffs** → `workflows_list_versions`, `workflows_diff` and `templates_diff` show what changed between two versions, or what's in a draft that isn't live yet.
+  - **Safer template edits** → `templates_upsert_variant` merges your change into the existing content, won't overwrite an email built in the drag-and-drop designer, and `templates_upsert` warns before it removes a channel from the draft.
+  - **On-time scheduled broadcasts** → `broadcasts_trigger` takes `precompute`, so SuprSend prepares a scheduled broadcast up to 2 hours ahead and sends it on time.
+  - **Large accounts** → Connections are faster on accounts with many workspaces, and `workspaces_list` can search by name or slug.
+  - **Better checks** → `templates_validate` returns validation warnings and uses mock data the same way a publish does.
+
+  📘 See every release in the [MCP changelog](/reference/mcp-changelog), how the server is versioned in [Versioning](/reference/mcp-versioning), and all the tools in the [tool list](/reference/mcp-tool-list).
+</Update>
+
+<Update label="22 October 2026" tags={["Inbox", "SDK"]}>
+  ## Inbox disconnects in hidden tabs
+
+  Your users often keep your app open in a tab they haven't looked at for hours. The Inbox now closes its realtime connection after the tab has been hidden for 1 minute. When the user comes back to the tab, it reconnects and refreshes the feed, so notifications that arrived while they were away still show up.
+
+  - **On by default** → After you upgrade, hidden tabs drop the connection. Pass `disconnectWhenHidden={false}` to keep it open.
+  - **Reconnects when it was closed** → If SuprSend closed the connection, for example because the user had too many tabs open, the feed now reconnects when the tab becomes visible again.
+  - **Headless feeds too** → Pass `disconnectWhenHidden` to `SuprSendFeedProvider`, or to `feeds.initialize()` in the JavaScript SDK.
+
+  Available in `@suprsend/react` 1.5.0, `@suprsend/react-core` 2.4.0 and `@suprsend/web-sdk` 5.4.0.
+
+  📘 Read more in [Inbox](/docs/react-in-app-feed).
+</Update>
+
 <Update label="12 October 2026" tags={["MCP", "AI", "Beta"]}>
   ## SuprSend has a new interface. (It's the AI tool you already use.)
 
@@ -53,6 +278,26 @@ mode: "wide"
   📘 Start at the [MCP overview](/reference/mcp-overview) · per-client setup for [Claude](/reference/mcp-quickstart-claude), [ChatGPT and Codex](/reference/mcp-quickstart-chatgpt), [Cursor](/reference/mcp-quickstart-cursor), [VS Code + Copilot](/reference/mcp-quickstart-vscode), [Gemini CLI](/reference/mcp-quickstart-gemini), [Devin (Windsurf)](/reference/mcp-quickstart-windsurf), [Kiro](/reference/mcp-quickstart-kiro), [Replit](/reference/mcp-quickstart-replit), [Lovable](/reference/mcp-quickstart-lovable), [Figma Make](/reference/mcp-quickstart-figma-make) and [Grok](/reference/mcp-quickstart-grok) · [full tool list](/reference/mcp-tool-list) · [prompt cheatsheet](/reference/mcp-prompts)
 </Update>
 
+<Update label="6 October 2026" tags={["Broadcast"]}>
+  ## Precompute: time-critical broadcasts now send right on schedule
+
+  The market opens at 9:15 AM. The flash sale goes live at 2:00 PM. The final whistle blows. In moments like these, a notification that lands a few minutes late is one nobody acts on.
+
+  Until now, a broadcast did all its prep work when it started: fetching the list, applying each user's preferences and rendering every message. On a large list, that could take minutes before the first message went out.
+
+  Broadcasts now have a **Precompute** setting that moves that work up to 2 hours ahead. It doesn't just snapshot the audience: every user's preferences are applied and every message is rendered in advance. At the scheduled time, SuprSend only has to send.
+
+  <Frame>
+    <img src="/images/broadcast-form-precompute-when.png" width="500" alt="Create Broadcast form showing the Precompute checkbox and the When options" />
+  </Frame>
+
+  - **Works from the dashboard or the API** → Select **Precompute** in the broadcast form, or pass `precompute: true` with `trigger_at` or `delay`.
+  - **Fails fast** → If no one is left to send to, the broadcast ends at preparation time with the reason in the logs, leaving you time to fix it before the scheduled send.
+  - **One trade-off: the plan is fixed at preparation time** → Users who join the list, preference changes and template edits made after that apply from the next broadcast.
+
+  📘 Read [Precompute a scheduled broadcast](/docs/broadcast#precompute-a-scheduled-broadcast)
+</Update>
+
 <Update label="28 September 2026" tags={["In-App Inbox", "React", "JavaScript SDK"]}>
   ## Inbox now shows a live connection status
 
@@ -69,6 +314,29 @@ mode: "wide"
   Building your own feed UI? The same status is available on [`@suprsend/react-core`](/docs/react-sdk-headless-feed#tracking-reachability) via `useFeed().reachability` and on [`@suprsend/web-sdk`](/docs/js-inapp-feed#tracking-reachability) via the `feed.reachability_change` event, so you can render your own dot and banner.
 </Update>
 
+<Update label="24 September 2026" tags={["Preferences", "Email"]}>
+  ## One-click unsubscribe for promotional emails
+
+  Your recipients can now unsubscribe from promotional emails with the **Unsubscribe** option Gmail, Yahoo, Apple Mail and Outlook show, like the link next to the sender name in Gmail. One click, no landing page, no login, and SuprSend saves the opt-out in their preferences.
+
+  <Frame>
+    <img src="/images/gmail-unsubscribe-header.png" width="500" alt="Gmail message header with an Unsubscribe link next to the sender's name" />
+  </Frame>
+
+  Google and Yahoo require one-click unsubscribe from bulk senders. Now SuprSend adds it for you, based on the **Is commercial** setting on your preference categories. If your email vendor adds its own unsubscribe header, for example SendGrid Subscription Tracking or a Postmark Broadcast stream, turn that off so SuprSend's header is used.
+
+  - **On by default for promotional email** → Every email sent in a promotional sub-category carries the `List-Unsubscribe` and `List-Unsubscribe-Post` headers. Nothing to set up.
+  - **Opts out of email for just that category** → Unsubscribing from your newsletter turns off email for the newsletter sub-category. Other channels, order updates, alerts and OTPs keep arriving.
+  - **You choose what's commercial** → A new **Is commercial** setting on each sub-category controls which emails get the headers. Turn it on for transactional sub-categories that carry marketing content.
+  - **Works beyond Gmail** → A `mailto:` fallback covers Apple Mail and Outlook.
+
+  <Frame>
+    <img src="/images/is-commercial-flag.png" width="500" alt="Sub-category settings with the Is commercial checkbox selected" />
+  </Frame>
+
+  📘 Read [One-click unsubscribe](/docs/user-preferences#one-click-unsubscribe) and [Enabling one-click unsubscribe](/docs/managing-notification-categories#enabling-one-click-unsubscribe-for-email)
+</Update>
+
 <Update label="22 September 2026" tags={["Management API", "Auth"]}>
   ## Rotate and manage workspace key/secret pairs via the Management API
 
@@ -78,9 +346,38 @@ mode: "wide"
 
   Rotation regenerates only `secret`; `key` stays the same.
 
-  Use this to give each backend service its own workspace key/secret so you can rotate or revoke one without touching the others. See [Best practices](/docs/best-practices-for-api-keys-management#1-workspace-key-secret).
+  Use this to give each backend service its own workspace key/secret so you can rotate or revoke one without touching the others. See [Best practices](/docs/best-practices-for-api-keys-management).
 
   <Warning>Unlike API keys, the workspace `secret` is returned in plain text on every response - list, detail, create and rotate. Handle every response as sensitive data.</Warning>
+</Update>
+
+<Update label="17 September 2026" tags={["Workflows"]}>
+  ## Cancel a running workflow from inside another workflow
+
+  Downstream events invalidate upstream notifications all the time: a payment arrives and the invoice reminders stop being relevant, a booking moves and the old slot's nudges are stale, one approver signs off and the rest shouldn't be paged. Stopping those runs mid-flight used to mean calling the Cancel Workflow API from your backend. The new **Cancel Workflow** node moves cancellation into the builder itself, so the workflow that already runs on the triggering event can halt the stale one as a step.
+
+  Add it from the Functions group, next to Invoke Workflow.
+
+  <Frame>
+    <img src="/images/cancel-workflow-logs.png" alt="A workflow with a Cancel Workflow node marked Success, feeding into a Digest and Email step, with its execution history showing 'Cancelled 1 workflow execution(s)' and the matched execution id" />
+  </Frame>
+
+  ### Three filter shapes
+
+  The node takes up to three filters, ANDed together. Which you pick depends on what you're cancelling:
+
+  - **By recipient** — "cancel this user's active run of this workflow." The node reuses the current workflow's recipient (or actor), so a user-scoped event cancels only that user's run.
+  - **By entity** — "cancel every workflow still running for this booking." Target workflows tag each run with a cancellation key, and the node matches on it across any workflow using the same key.
+  - **Combined** — scope by both recipient and entity when you need the tightest match.
+
+  ### Declaring the cancellation key on the target workflow
+
+  Target workflows declare their cancellation key in one of two places:
+
+  - **On the Trigger node** — a JSONNET expression like `data.booking_id`. SuprSend evaluates it at trigger time and stores the resolved value on the execution.
+  - **In the trigger payload** — a literal `cancellation_key` string, accepted on direct trigger, event, list broadcast, and test-run endpoints. Overrides the Trigger-node expression when both are present.
+
+  Full details in the [Cancel Workflow node docs](/docs/cancel-workflow) and the new [`cancellation_key` field](/docs/trigger-workflow#triggering-workflow-via-api) in the trigger payload.
 </Update>
 
 <Update label="10 September 2026" tags={["Microsoft Teams", "Vendors"]}>
@@ -197,7 +494,7 @@ mode: "wide"
     suprsend_flutter_sdk: ^3.0.0
   ```
 
-  Upgrading from v2? Follow the [Flutter SDK v2 → v3 migration guide](/docs/flutter-migration-from-v2). For fresh installs, see [Flutter SDK integration](/docs/flutter-android-integration), or check the [SDK changelog](/docs/developer/versioning/sdk-changelog) for full release notes.
+  Upgrading from v2? Follow the [Flutter SDK v2 → v3 migration guide](/docs/flutter-migration-from-v2). For fresh installs, see [Flutter SDK integration](/docs/flutter-integration), or check the [SDK changelog](/docs/developer/versioning/sdk-changelog) for full release notes.
 </Update>
 
 <Update label="28 July 2026" tags={["SDK", "iOS"]}>
@@ -391,7 +688,7 @@ mode: "wide"
 
   One knowledge layer across the whole SuprSend AI line - Agent, MCP, CLI, Slack Agent, and Agent Plugin. Published through `skills.sh` and passes the Gen Agent Trust Hub audit with zero alerts.
 
-  📘 [Agent Skills overview](/reference/agent-skills) · [Quickstart](/reference/agent-skill-quickstart)
+  📘 Read more in [Agent skills](/reference/mcp-overview#agent-skills).
 </Update>
 
 <Update label="22 May 2026">
@@ -410,7 +707,7 @@ mode: "wide"
   - **Set up your account and test data** → Describe when a notification should fire and the agent builds the workflow, generates templates across channels, and configures a preference hierarchy from category defaults to tenant overrides to user choices.
   - **Query and debug** → Ask why user 583 never got a notification, how a workflow performed this week, or how many users opted out of a category. You get an answer, not a pile of raw logs.
 
-  📘 [Setup guide](/reference/agent-plugin) · [Read more about the plugin](https://github.com/suprsend/claude-code-plugin)
+  📘 [Setup guide](/reference/mcp-overview) · [Read more about the plugin](https://github.com/suprsend/claude-code-plugin)
 </Update>
 
 <Update label="21 May 2026">
@@ -466,13 +763,13 @@ mode: "wide"
 
   The SuprSend CLI brings the full SuprSend surface into your terminal - every core asset (workflows, templates, schemas, events, preference categories, translations) is callable through commands that pipe cleanly into shells, scripts, and CI/CD pipelines.
 
-  ```bash
+  ```shellscript
   brew install --cask suprsend/tap/suprsend
   ```
 
   - **Notifications as code** → Pull assets to readable JSON, edit in your IDE with linting and AI completions, push back with schema validation. Templates and workflows become first-class citizens in your repo, versioned through Git like the rest of your code.
   - **Environment promotion** → `suprsend sync --from staging --to production` moves committed assets between workspaces. No one needs UI access to production - changes ship only through reviewed PRs and CI.
-  - **Type-safe payloads** → `suprsend schema generate-types` turns your schemas into native type definitions. Wrong payload keys fail in your IDE and your CI, not at send time.
+  - **Type-safe payloads** → `suprsend generate-types` turns your schemas into native type definitions. Wrong payload keys fail in your IDE and your CI, not at send time.
   - **Incident-ready workflows** → `suprsend workflow disable` takes a misbehaving workflow offline from the same shell you're already debugging in; `enable` brings it back once the fix ships.
   - **MCP from the CLI** → `suprsend start-mcp-server` exposes the same operations to Claude, Cursor, Windsurf, and any other MCP client.
 
@@ -489,7 +786,7 @@ mode: "wide"
 
 The SuprSend MCP server exposes full notification stack - workflows, templates, tenants, preferences, objects, delivery logs - as typed tools to Cursor, Claude, Windsurf, or any MCP client. One command to start, then prompt your way through the integration.
 
-  ```bash
+  ```shellscript
   npx suprsend start-mcp-server
   ```
 
@@ -536,7 +833,7 @@ The SuprSend MCP server exposes full notification stack - workflows, templates, 
 
   The SuprSend CLI is now published to npm. You can run any command - including the MCP server - directly with `npx`, without a separate install step. Every invocation uses the latest published release.
 
-  ```bash
+  ```shellscript
   npx suprsend --help
   npx suprsend workflow list
   npx suprsend start-mcp-server
@@ -590,7 +887,7 @@ The SuprSend MCP server exposes full notification stack - workflows, templates, 
   - **[Variants](/docs/template-variants)** → Send different content to different users from the same template. Add conditions on [tenant](/docs/tenants), language, plan, or any trigger data - SuprSend picks the right version at send time. White-label for 50 tenants without 50 templates. [Localise](/docs/multi-lingual-template) into 10 languages without 10 copies. A/B test copy without touching your codebase.
   - **Variant ordering** → Variants are evaluated top to bottom. First match wins, default is always the fallback. Drag to reorder priorities. [Test the full template group](/docs/templates#test) to verify the right variant fires for the right user.
   - **Redesigned [Variables panel](/docs/templates#the-variables-panel)** → Payload, [recipient](/docs/users), [tenant](/docs/tenants), and actor data in one sidebar. Auto-suggestions as you type, live preview rendering, missing values flagged in red - catch issues before they hit production.
-  - **Draft-safe editing** → Edits never touch live traffic until you [commit](/docs/templates#commit). Full version history with one-click [rollback](/docs/templates#version-history). Import content from other templates, [clone across workspaces](/docs/templates#clone-and-promote), disable channels without deleting.
+  - **Draft-safe editing** → Edits never touch live traffic until you [commit](/docs/templates#commit). Full [version history](/docs/templates#version-history). Import content from other templates, [clone across workspaces](/docs/templates#clone-and-promote), disable channels without deleting.
   - **[Channel editors](/docs/templates#write-your-content) rebuilt** → Consistent authoring flow across all 9 channels. [Email](/docs/email-template) gets designer + HTML + plain text, tenant branding blocks, display conditions, merge tags for arrays, and email markup for Gmail rich cards.
   - **[WhatsApp](/docs/whatsapp-template) and [SMS (DLT)](/docs/sms-template#sms-in-india-dlt) approval** → Commit puts the version into Approval Pending. SuprSend handles vendor submission automatically. Dedicated [DLT flow](/docs/dlt-guidelines) for India with separate fields and approval steps.
   - **[Template API v2](/reference/list-templates-v2) + [CLI](/reference/cli-template-overview)** → Full Management API and CLI commands (`pull`, `push`, `commit`) for programmatic management and CI/CD pipelines.
@@ -653,7 +950,7 @@ Agent Skills fix that. They are Markdown knowledge packages that live inside you
 
 **Security:** All skills pass the Gen Agent Trust Hub audit with zero Socket alerts. Full report at [skills.sh/suprsend/skills](https://skills.sh/suprsend/skills). Skills run with full agent permissions — review contents before deploying in production.
 
-📘 [Install Agent Skills](/reference/agent-skills) · [Quickstart](/reference/agent-skill-quickstart)
+📘 Read more in [Agent skills](/reference/mcp-overview#agent-skills).
 
 </Update>
 
@@ -705,7 +1002,7 @@ Agent Skills fix that. They are Markdown knowledge packages that live inside you
 <Update label="17 February 2026">
   ## CLI - All Binaries Are Now Signed and Notarized
 
-  From [`v0.2.19`](https://github.com/suprsend/suprsend-cli/releases/tag/v0.2.19) onwards, every CLI release is signed with [Cosign](https://docs.sigstore.dev/cosign/overview/). Cryptographically verify the binary before installing - one command, zero guesswork.
+  From [`0.2.19`](https://github.com/suprsend/cli/releases/tag/0.2.19) onwards, every CLI release is signed with [Cosign](https://docs.sigstore.dev/cosign/signing/overview/). Cryptographically verify the binary before installing - one command, zero guesswork.
 
   📘 [Verify your binary →](https://docs.suprsend.com/reference/cli-verify-signature)
 </Update>
@@ -1632,7 +1929,7 @@ This ensures you can confidently test notification workflows in an environment t
 
   Due to Google's shutdown of the legacy Firebase Cloud Messaging (FCM) API, we have removed support for this feature. We strongly recommend migrating to the V1 version of the API that we currently support.
 
-  For more information, please refer to: [Firebase Cloud Messaging Migration Guide](https://firebase.google.com/docs/cloud-messaging/migrate-v1)
+  For more information, please refer to: [Firebase Cloud Messaging HTTP v1 API guide](https://firebase.google.com/docs/cloud-messaging/send/v1-api)
 
   ### 2. Xiaomi Push Service
 
@@ -1739,7 +2036,7 @@ This ensures you can confidently test notification workflows in an environment t
 
   - [iOS SDK](https://github.com/suprsend/SuprSend-iOS-SDK/releases/tag/1.0.3) - v1.0.3
   - [React Native SDK](https://github.com/suprsend/suprsend-rn-sdk/releases/tag/v2.4.0) - v2.4.0
-  - [Flutter SDK](https://github.com/suprsend/suprsend-flutter-sdk/releases/tag/v2.2.0) - v2.2.0
+  - [Flutter SDK](https://github.com/suprsend/suprsend-flutter-sdk-old/releases/tag/v2.2.0) - v2.2.0
 </Update>
 
 <Update label="2 Sep 2024">

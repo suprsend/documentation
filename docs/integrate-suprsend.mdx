@@ -31,7 +31,7 @@ SuprSend uses different credentials for different jobs. You won't need all three
 |---|---|---|---|
 | **Workspace Key + Secret** | Backend SDKs — Node.js, Python, Java, Go | [Developers → API Keys](https://app.suprsend.com/en/sandbox/developers/api-keys), top of the page | Your backend is in one of those four languages |
 | **API Key** | REST API calls | [Developers → API Keys](https://app.suprsend.com/en/sandbox/developers/api-keys) → **Generate API Key** | It isn't — you'll call the REST API directly |
-| **Service Token** | The CLI and MCP server — your AI editor | [Account Settings → Service Tokens](https://app.suprsend.com/en/account-settings/service-tokens) | You'll connect an AI editor |
+| **Service Token** | The CLI and the Management API | [Account Settings → Service Tokens](https://app.suprsend.com/en/account-settings/service-tokens) | You'll use the CLI or the Management API |
 
 Go to [**Developers → API Keys**](https://app.suprsend.com/en/sandbox/developers/api-keys) and
 copy your **Workspace Key** and **Workspace Secret** — that's what the code in this guide uses by
@@ -53,8 +53,8 @@ SUPRSEND_API_KEY=your_api_key
 One email template with a single variable, `order_id`, and a workflow that sends it.
 
 <Tabs>
-  <Tab title="Dashboard Agent">
-    Open Agent with `Cmd+/` and paste:
+  <Tab title="In-product Agent">
+    Press `Cmd+/` (`Ctrl+/` on Windows) to open the In-product Agent side chat, and paste:
 
     ```text
     Create a workflow named "Order Shipped Notification" with a Workflow API trigger
@@ -71,7 +71,7 @@ One email template with a single variable, `order_id`, and a workflow that sends
     Agent builds the template first, then the workflow that uses it, and commits both.
 
     <Frame caption="Agent building and committing both, then reporting the slugs">
-      <img src="/images/basic-setup-agent-build.png" alt="SuprSend Agent completing six tasks to create and commit the Order Shipped template and the Order Shipped Notification workflow, ending with both slugs" />
+      <img src="/images/basic-setup-agent-build.png" alt="In-product Agent completing six tasks to create and commit the Order Shipped template and the Order Shipped Notification workflow, ending with both slugs" />
     </Frame>
 
     <Frame caption="The committed template">
@@ -202,38 +202,19 @@ second runs the workflow you just built.
     </Note>
 
     <Accordion title="Connect your editor to SuprSend (optional)">
-      Get a Service Token from [Account Settings → Service Tokens](https://app.suprsend.com/en/account-settings/service-tokens).
-      It's shown only once, and it's **account-wide** — it belongs in your editor's configuration, not
-      in your application code or your `.env` file. Requires Node.js 18+.
+      Add SuprSend's hosted MCP server at `https://mcp.suprsend.com/mcp` and sign in with your
+      SuprSend account. The server also gives the agent SuprSend's skills, so there's nothing else to
+      install. Admins get every tool, and members get read-only tools except the two that show sent message content, `messages_get_content` and `messages_preview_content`.
 
       **Claude Code** — run in your terminal, not inside a `claude` session:
 
       ```bash
-      claude mcp add suprsend \
-        --scope user \
-        --env SUPRSEND_SERVICE_TOKEN=your_service_token \
-        -- npx -y suprsend start-mcp-server
+      claude mcp add --transport http suprsend https://mcp.suprsend.com/mcp
       ```
 
-      **Cursor** — add to `~/.cursor/mcp.json`, creating the file if it doesn't exist:
-
-      ```json mcp.json
-      {
-        "mcpServers": {
-          "suprsend": {
-            "command": "npx",
-            "args": ["-y", "suprsend", "start-mcp-server"],
-            "env": { "SUPRSEND_SERVICE_TOKEN": "your_service_token" }
-          }
-        }
-      }
-      ```
-
-      **Windsurf** — add the same block to `~/.codeium/windsurf/mcp_config.json`, without the
-      `mcpServers` wrapper, then click **Refresh**.
-
-      Confirm it worked by asking your editor to list your SuprSend workflows. Full setup:
-      [MCP server](/reference/mcp-overview).
+      On first connect, your editor opens a browser window to sign in. Confirm it worked by asking
+      your editor to list your SuprSend workflows. For other editors, see
+      [connect your AI client](/reference/mcp-overview#how-to-connect).
     </Accordion>
 
     <Note>
@@ -254,7 +235,7 @@ second runs the workflow you just built.
     guide had me put them there, but confirm with me rather than assuming.
 
     If the SuprSend MCP server is connected, use it. My workspace is "sandbox" — pass
-    that on every MCP call, because it otherwise defaults to staging. Use it to look
+    it on every MCP call that takes a workspace. Use it to look
     up exact SDK method names and payload shapes in the SuprSend docs instead of
     writing them from memory, to list the live workflows and confirm
     "order-shipped-notification" is there, and to fetch the user back from SuprSend
@@ -503,7 +484,7 @@ Open the workflow execution to watch it run node by node, and to see the email r
 </Check>
 
 <Note>
-  Sandbox is a trial workspace: it expires 28 days after signup and has capped usage. Everything you
+  Sandbox is a trial workspace: it expires 30 days after signup and has capped usage. Everything you
   built here — the template, the workflow, and the two calls in your backend — works the same in
   Staging and Production once you connect your own vendor.
 </Note>
@@ -515,7 +496,7 @@ Open the workflow execution to watch it run node by node, and to see the email r
     Move to Staging and Production, connect your own email vendor, and run through the pre-launch checks.
   </Card>
 
-  <Card title="Add an in-app inbox" icon="bell" href="/docs/inbox-quick-start">
+  <Card title="Add an in-app inbox" icon="bell" href="/docs/add-a-channel">
     Show notifications inside your product. Needs frontend SDK work on top of the backend integration here.
   </Card>
 
@@ -539,7 +520,7 @@ Open the workflow execution to watch it run node by node, and to see the email r
   <Accordion title="Request failed: authentication error">
     You're using the wrong credential for the path you're on. Backend SDKs take the **Workspace Key and
     Secret**. The REST API takes an **API Key** as `Authorization: Bearer`. A Service Token works for
-    neither — it's for the CLI and MCP server only.
+    neither — it's for the CLI and the Management API.
   </Accordion>
 
   <Accordion title="The send succeeded but no email arrived at all">
@@ -561,9 +542,10 @@ Open the workflow execution to watch it run node by node, and to see the email r
     without an email address, so check the profile under **Users** first.
   </Accordion>
 
-  <Accordion title="The email arrived with a blank where the variable should be">
+  <Accordion title="The email failed with missing variables in template">
     The key in your trigger's `data` doesn't match the variable in your template. `data` must contain
-    `order_id` for `{{order_id}}` to resolve. Open the message in **Logs → Messages** and use
-    **Message preview** to see exactly what rendered.
+    `order_id` for `{{order_id}}` to resolve — a missing key doesn't render as a blank, it fails the
+    render and the email isn't sent. No message is created for it, so open the run under
+    **Logs → Workflow Executions** to see the error.
   </Accordion>
 </AccordionGroup>
