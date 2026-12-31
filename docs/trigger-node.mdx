@@ -1,0 +1,201 @@
+---
+title: "Trigger Node"
+sidebarTitle: "Trigger"
+description: "Configure what starts a SuprSend workflow: trigger types, event and list settings, recipient, actor and tenant overrides, trigger conditions, payload schema, and cancellation key."
+---
+
+The trigger node is the first step of every workflow. It decides what starts a run and who it runs for, and it can filter out runs before any node executes. Click the **Trigger** node in the workflow editor to open its settings.
+
+Which settings you see depends on the trigger type:
+
+| Setting | API | Event | List Entry/Exit |
+| --- | --- | --- | --- |
+| [Type-specific settings](#trigger-types) | Workflow Slug | Event Name | When, Lists |
+| [Override Settings](#override-settings) | – | ✓ | – |
+| [Conditions](#conditions) | ✓ | ✓ | ✓ |
+| [Schema](#schema) | ✓ | ✓ | – |
+| [Cancellation Key](#cancellation-key) | ✓ | ✓ | ✓ |
+
+Geofence Entry/Exit triggers pick geofences and a cooldown. See [Geofence](/docs/geofence) for those settings.
+
+<Note>
+  Notification category, tags and [throttle](/docs/throttle) are workflow-level settings, not trigger settings. Open them from the gear icon (**Workflow settings**) in the workflow editor.
+</Note>
+
+## Trigger types
+
+Pick the trigger in **Type**.
+
+### API
+
+The workflow starts when you call the [workflow trigger API](/docs/trigger-workflow) with its slug. Recipients and the actor are passed inline in the request.
+
+- **Workflow Slug** — the slug to call the workflow with. Copy it with the copy icon. You set the slug when you create the workflow. It can differ from the workflow name, and it can't be changed later.
+
+### Event
+
+The workflow starts when one of the linked [events](/docs/events) is sent to SuprSend. The recipient is the user in the event's `distinct_id`, and that user must already exist in SuprSend.
+
+- **Event Name** — one or more events that start the workflow, up to 10.
+
+Event triggers also have [Override Settings](#override-settings), to set the recipient, actor and tenant from the event properties.
+
+### List Entry/Exit
+
+The workflow starts when a user is added to or removed from a [list](/docs/lists).
+
+- **When** — whether the workflow starts when the user enters the list (`user enters`) or leaves it.
+- **any of Lists** — one or more lists. The workflow starts for a change in any of them.
+
+### Geofence Entry/Exit
+
+The workflow starts when a user enters or leaves a [geofence](/docs/geofence).
+
+- **Geofences** — all geofences, geofences with given tags, or specific geofences.
+- **Cooldown** — how long before the same user can trigger the workflow again for the same geofence. The default is 6 hours.
+
+See [Geofence](/docs/geofence) for setup.
+
+## Override Settings
+
+Available on **Event** triggers. Override Settings set three things from the event properties: the recipient, the actor and the tenant. You can set any of them on their own. Without an override, the recipient is the user in the event's `distinct_id`.
+
+Each field takes a [jq](https://jqlang.org/manual/) expression on the event properties, such as `.actor_id`, or a fixed value in double quotes, such as `"acme"`.
+
+| Field | What it overrides | Value |
+| --- | --- | --- |
+| **Recipients** → user (**Distinct_id**) | Who receives the notification | A string or an array of strings, such as `.recipient` or `.recipients[]` |
+| **Recipients** → object (**Object_id**, **Object_type**) | Sends to an [object](/docs/objects) and its subscribers instead | A string each, such as `.team_id` and `"teams"` |
+| **Actor** | The user who performed the action (`$actor`) | A string, such as `.actor_id` |
+| **Tenant** | The [tenant](/docs/tenants) the run belongs to | A string, such as `.tenant_id` |
+
+Switch between a user and an object recipient with the icons next to **Recipients**.
+
+<Frame caption="Override Settings on an event trigger, with Recipients set to a user">
+  <img src="/images/docs/trigger-node-override-settings.png" alt="Trigger panel with Type set to Event and Override Settings expanded, showing the Recipients Distinct_id field and the Actor and Tenant fields" />
+</Frame>
+
+### Example
+
+When Olivia comments on a document John shared, the event comes from Olivia, so by default Olivia would get the notification. Send the event with John's ID in its properties:
+
+```python
+from suprsend import Suprsend, Event
+
+supr_client = Suprsend("workspace_key", "workspace_secret")
+
+event = Event(
+    distinct_id="olivia_8f2c",  # the user who performed the action
+    event_name="DOCUMENT_COMMENTED",
+    properties={
+        "owner_id": "john_41ab",
+        "commenter_id": "olivia_8f2c",
+        "workspace_id": "acme",
+        "document_title": "Q3 plan",
+    },
+)
+supr_client.track_event(event)
+```
+
+Then set:
+
+- **Distinct_id** to `.owner_id`, so John gets the notification.
+- **Actor** to `.commenter_id`, so the template can say who commented.
+- **Tenant** to `.workspace_id`, so the notification uses that tenant's branding and preferences.
+
+### jq patterns for recipients
+
+| Event properties | Enter | Sends to |
+| --- | --- | --- |
+| `"recipient": "john_41ab"` | `.recipient` | That user |
+| `"recipients": ["john_41ab", "amy_77d0"]` | `.recipients[]` | Every user in the array |
+| `"recipient": {"id": "john_41ab", "name": "John"}` | `.recipient.id` | The nested ID |
+| `"organization": {"admins": [{"user_id": "olivia_8f2c"}, {"user_id": "steve_5e19"}]}` | `.organization.admins[].user_id` | Every admin in the array |
+
+Every recipient must already exist in SuprSend as a user with that `distinct_id`.
+
+## Conditions
+
+Conditions decide whether the workflow runs for a recipient. If they don't match, SuprSend skips the run: no node executes and nothing is sent. Without conditions, every trigger starts a run.
+
+To add one, click **Add Condition** and fill in:
+
+| Field | What to enter |
+| --- | --- |
+| **Data Type** | Where the value comes from: **Input Payload**, **Recipient**, **Actor**, **Tenant** or **Preference Category** |
+| **Property** | The key to check. For Input Payload, use the key from the event properties or trigger data with no prefix, such as `plan`. |
+| **Operator** | The comparison, such as `==`, `>=`, `CONTAINS` or `EMPTY`. See [all operators](/docs/branch#operators). |
+| **Value** | A string in double quotes (`"enterprise"`), a number (`10`, `1.5`), a boolean (`true`, `false`), or a variable: `key`, `$recipient.key`, `$tenant.key` or `$actor.key` |
+
+For example, to run only for enterprise accounts, use Data Type **Input Payload**, Property `plan`, Operator `==` and Value `"enterprise"`.
+
+### Combining conditions
+
+- **+ AND** adds a condition to the same group. Every condition in a group must match.
+- **+ OR** starts a new group. The workflow runs if any group matches.
+
+Groups can't be nested, so write `(a OR b) AND c` as two groups: `(a AND c) OR (b AND c)`.
+
+### Using preference category properties
+
+Compare trigger data with a value from the workflow's [preference category](/docs/managing-notification-categories), such as a usage threshold each user or tenant can set: `usage_percent >= $category.properties.threshold`. SuprSend resolves the value per recipient. See the [preference guide](/docs/guides/preference-guide) for the full pattern.
+
+<Warning>
+  If you trigger on an [object](/docs/objects) and your conditions check recipient properties, add `$recipient.$type == "object"` as its own OR group. Otherwise the object itself fails the condition and its subscribers never get the notification.
+</Warning>
+
+### When conditions don't match
+
+The run is skipped and recorded as a warning in Request logs. See [When a trigger doesn't start a workflow](#when-a-trigger-doesnt-start-a-workflow).
+
+## Schema
+
+Available on **API** and **Event** triggers. Link a JSON schema to check the trigger payload before the workflow starts. A payload that doesn't match is rejected at the API, so you find missing or mistyped fields before the run instead of in a failed node.
+
+On an Event trigger, click **Link Schema**. On an API trigger, pick the schema from the dropdown. See [Validate trigger payload](/docs/validate-workflow-payload) to create schemas.
+
+## Cancellation Key
+
+Optional. A key stored on each run so a [Cancel Workflow](/docs/cancel-workflow) node in another workflow can stop it, for example all reminders for one booking. Enter a [JSONNET](https://jsonnet.org/) expression on the trigger data, such as `data.booking_id`.
+
+You don't need a key if the cancellation can match on the workflow slug or the recipient alone.
+
+## When a trigger doesn't start a workflow
+
+If the conditions or any trigger setting result in no workflow execution, SuprSend records the reason as a warning in [Request logs](/docs/request-logs). For example:
+
+- The trigger conditions don't match (**Partial Failure**, "trigger condition mismatch").
+- An override expression doesn't resolve to a valid recipient, actor or tenant, such as a missing key or a value that isn't a string.
+
+The trigger request still returns success, because SuprSend accepted it. If a trigger returns 200 but you don't see a workflow execution, check Request logs for the warning.
+
+## FAQ
+
+<AccordionGroup>
+  <Accordion title="My trigger returned 200 but no workflow ran. Why?">
+    Usually the trigger conditions didn't match, or a trigger setting such as an override didn't resolve. Both are recorded as warnings in [Request logs](/docs/request-logs). For event triggers, also check that the user in `distinct_id` exists in SuprSend.
+  </Accordion>
+  <Accordion title="Are trigger conditions the same as Branch conditions?">
+    They use the same builder and operators. Trigger conditions decide whether the whole run starts. A [Branch](/docs/branch) node decides which path a run takes after it starts.
+  </Accordion>
+  <Accordion title="How do I limit how often a workflow runs for a user?">
+    Use [Throttle](/docs/throttle) in **Workflow settings**. It caps runs per user in a time window.
+  </Accordion>
+</AccordionGroup>
+
+## Next steps
+
+<CardGroup cols={2}>
+  <Card title="Trigger a workflow" href="/docs/trigger-workflow">
+    Call the workflow API from your backend or an SDK.
+  </Card>
+  <Card title="Events" href="/docs/events">
+    Send events that start event-triggered workflows.
+  </Card>
+  <Card title="Branch" href="/docs/branch">
+    Route a run down different paths with conditions.
+  </Card>
+  <Card title="Cancel Workflow" href="/docs/cancel-workflow">
+    Stop running workflows using the cancellation key.
+  </Card>
+</CardGroup>
