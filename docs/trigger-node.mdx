@@ -68,14 +68,49 @@ Each field takes a [jq](https://jqlang.org/manual/) expression on the event prop
 
 | Field | What it overrides | Value |
 | --- | --- | --- |
-| **Recipients** → user (**Distinct_id**) | Who receives the notification | A string or an array of strings, such as `.recipient` or `.reviewers` |
+| **Recipients** → user (**Distinct_id**) | Who receives the notification | A string or an array of strings, such as `.recipient` or `.recipients[]` |
 | **Recipients** → object (**Object_id**, **Object_type**) | Sends to an [object](/docs/objects) and its subscribers instead | A string each, such as `.team_id` and `"teams"` |
 | **Actor** | The user who performed the action (`$actor`) | A string, such as `.actor_id` |
 | **Tenant** | The [tenant](/docs/tenants) the run belongs to | A string, such as `.tenant_id` |
 
 Switch between a user and an object recipient with the icons next to **Recipients**.
 
-For example, when Olivia comments on a document John shared, the event comes from Olivia. Set **Distinct_id** to `.owner_id` so John gets the notification, and **Actor** to `.commenter_id` so the template can say who commented. If the document belongs to a workspace in your app, set **Tenant** to `.workspace_id` so the notification uses that tenant's branding and preferences. See [Override recipient](/docs/override-recipient-list) for a worked example.
+### Example
+
+When Olivia comments on a document John shared, the event comes from Olivia, so by default Olivia would get the notification. Send the event with John's ID in its properties:
+
+```python
+from suprsend import Event
+
+event = Event(
+    distinct_id="olivia_8f2c",  # the user who performed the action
+    event_name="DOCUMENT_COMMENTED",
+    properties={
+        "owner_id": "john_41ab",
+        "commenter_id": "olivia_8f2c",
+        "workspace_id": "acme",
+        "document_title": "Q3 plan",
+    },
+)
+supr_client.track_event(event)
+```
+
+Then set:
+
+- **Distinct_id** to `.owner_id`, so John gets the notification.
+- **Actor** to `.commenter_id`, so the template can say who commented.
+- **Tenant** to `.workspace_id`, so the notification uses that tenant's branding and preferences.
+
+### jq patterns for recipients
+
+| Event properties | Enter | Sends to |
+| --- | --- | --- |
+| `"recipient": "john_41ab"` | `.recipient` | That user |
+| `"recipients": ["john_41ab", "amy_77d0"]` | `.recipients[]` | Every user in the array |
+| `"recipient": {"id": "john_41ab", "name": "John"}` | `.recipient.id` | The nested ID |
+| `"organization": {"admins": [{"user_id": "olivia_8f2c"}, {"user_id": "steve_5e19"}]}` | `.organization.admins[].user_id` | Every admin in the array |
+
+Every recipient must already exist in SuprSend as a user with that `distinct_id`.
 
 ## Conditions
 
